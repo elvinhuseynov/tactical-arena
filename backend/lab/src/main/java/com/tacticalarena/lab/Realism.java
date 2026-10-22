@@ -1,0 +1,152 @@
+package com.tacticalarena.lab;
+
+import com.tacticalarena.engine.config.EngineBalanceConfig;
+import com.tacticalarena.engine.data.Archetype;
+import com.tacticalarena.engine.data.Squads;
+import com.tacticalarena.engine.data.Squads.FixtureOptions;
+import com.tacticalarena.engine.model.EventType;
+import com.tacticalarena.engine.model.FormationId;
+import com.tacticalarena.engine.model.MatchEvent;
+import com.tacticalarena.engine.model.MatchState;
+import com.tacticalarena.engine.model.PlayerState;
+import com.tacticalarena.engine.model.RoundResult;
+import com.tacticalarena.engine.model.RoundSummary;
+import com.tacticalarena.engine.model.TeamId;
+import com.tacticalarena.engine.sim.RoundSimulator;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.IntStream;
+
+/**
+ * Match-statistics realism on mirrored default plans: volumes, set pieces, where goals come from and who shoots.
+ * The reference ranges are rough real-football orientation values, not calibration targets.
+ */
+final class Realism {
+    private Realism() {
+    }
+
+    private static final class Tally {
+        final Map<String, Double> perMatch = new TreeMap<>();
+        final Map<String, Integer> goalOrigin = new TreeMap<>();
+        final Map<String, Integer> shooters = new TreeMap<>();
+        int matches;
+        int goals;
+        int shots;
+
+        void add(String key, double v) {
+            perMatch.merge(key, v, Double::sum);
+        }
+
+        void merge(Tally o) {
+            o.perMatch.forEach(this::add);
+            o.goalOrigin.forEach((k, v) -> goalOrigin.merge(k, v, Integer::sum));
+            o.shooters.forEach((k, v) -> shooters.merge(k, v, Integer::sum));
+            matches += o.matches;
+            goals += o.goals;
+            shots += o.shots;
+        }
+    }
+
+    private static Tally play(Archetype squad, long seed, EngineBalanceConfig config) {
+        Tally t = new Tally();
+        MatchState state = Squads.createFixture(new FixtureOptions(squad, squad, FormationId.F_4_3_3, FormationId.F_4_3_3, seed));
+        Map<String, String> positions = new HashMap<>();
+        for (PlayerState p : state.players()) positions.put(p.id(), p.position().name());
+        double cq = 0;
+        double distance = 0;
+        for (int r = 0; r < MatchState.ROUNDS; r++) {
+            RoundResult result = RoundSimulator.simulateRound(state, Map.of(), config);
+            RoundSummary s = result.publicSummary();
+            t.add("passes", s.passesAttempted().blue() + s.passesAttempted().red());
+            t.add("passes completed", s.passesCompleted().blue() + s.passesCompleted().red());
+            t.add("corners", s.corners().blue() + s.corners().red());
+            t.add("fouls", s.foulsCommitted().blue() + s.foulsCommitted().red());
+            Map<TeamId, String> origin = new EnumMap<>(TeamId.class);
+            Map<String, MatchEvent> byId = new HashMap<>();
+            for (MatchEvent e : result.events()) {
+                byId.put(e.id(), e);
+                switch (e.type()) {
+                    case INTERCEPTION, TURNOVER -> {
+                        t.add("possession changes", 1);
+                        origin.put(e.teamId(), "open play: ball won in opponent's " + e.evidence().get("lostBand"));
+                    }
+                    case RESTART -> {
+                        String restart = String.valueOf(e.evidence().get("restart"));
+                        origin.put(e.teamId(), "open play after " + restart);
+                        if (restart.equals("PENALTY")) t.add("penalties", 1);
+                        if (restart.equals("FREE_KICK")) t.add("free kicks", 1);
+                    }
+                    case DRIBBLE -> t.add("carries", 1);
+                    case PASS -> {
+                        if (Boolean.TRUE.equals(e.evidence().get("offside"))) t.add("offsides", 1);
+                    }
+                    case SHOT -> {
+                        t.shots++;
+                        cq += ((Number) e.evidence().get("chanceQuality")).doubleValue();
+                        distance += ((Number) e.evidence().get("distanceMeters")).doubleValue();
+                        t.shooters.merge(positions.get(e.actorId()), 1, Integer::sum);
+                    }
+                    case GOAL -> {
+                        t.goals++;
+                        Object setPiece = byId.get(e.causeEventId()).evidence().get("setPiece");
+                        t.goalOrigin.merge(setPiece != null ? "set piece: " + setPiece
+                                : origin.getOrDefault(e.teamId(), "open play: carried over"), 1, Integer::sum);
+                    }
+                    default -> {
+                    }
+                }
+            }
+            state = result.nextState();
+        }
+        t.add("chance quality", cq);
+        t.add("shot distance", distance);
+        t.matches = 1;
+        return t;
+    }
+
+    static void run(Path dir, String header, int matchesPerSquad, long seed, EngineBalanceConfig config) throws IOException {
+        Tally all = new Tally();
+        for (Archetype squad : Archetype.values()) {
+            List<Tally> games = IntStream.range(0, matchesPerSquad).parallel()
+                    .mapToObj(i -> play(squad, (seed + i) & 0xFFFFFFFFL, config)).toList();
+            games.forEach(all::merge);
+        }
+        double n = all.matches;
+        Map<String, Double> m = all.perMatch;
+        String[][] rows = {
+                {"Goals", String.format(Locale.ROOT, "%.2f", all.goals / n), "2.5–2.9"},
+                {"Shots", String.format(Locale.ROOT, "%.1f", all.shots / n), "22–28"},
+                {"Chance quality per shot", String.format(Locale.ROOT, "%.3f", m.get("chance quality") / all.shots), "≈ 0.10 (xG/shot)"},
+                {"Average shot distance (m)", String.format(Locale.ROOT, "%.1f", m.get("shot distance") / all.shots), "16–18"},
+                {"Passes", String.format(Locale.ROOT, "%.0f", m.get("passes") / n), "850–1000"},
+                {"Pass completion", String.format(Locale.ROOT, "%.1f%%", 100 * m.get("passes completed") / m.get("passes")), "78–85%"},
+                {"Carries (engine steps)", String.format(Locale.ROOT, "%.0f", m.get("carries") / n), "—"},
+                {"Possession changes", String.format(Locale.ROOT, "%.0f", m.get("possession changes") / n), "≈ 200–300"},
+                {"Offsides", String.format(Locale.ROOT, "%.2f", m.getOrDefault("offsides", 0.0) / n), "3–5"},
+                {"Corners", String.format(Locale.ROOT, "%.1f", m.get("corners") / n), "9–11"},
+                {"Fouls", String.format(Locale.ROOT, "%.1f", m.get("fouls") / n), "20–25"},
+                {"Penalties", String.format(Locale.ROOT, "%.2f", m.getOrDefault("penalties", 0.0) / n), "0.25–0.35"},
+        };
+        StringBuilder md = new StringBuilder("# Suite `realism`\n\n").append(header)
+                .append(String.format(Locale.ROOT, "\n\n%d mirrored PASSIVE matches (%d per squad, 4-3-3). Reference ranges are rough"
+                        + " real-football orientation values, not calibration targets.\n\n| Per match | Engine | Real football (rough) |\n|---|---:|---|\n",
+                        all.matches, matchesPerSquad));
+        for (String[] r : rows) md.append("| ").append(r[0]).append(" | ").append(r[1]).append(" | ").append(r[2]).append(" |\n");
+        md.append("\n## Where goals come from\n\nReal football (rough): set pieces incl. penalties ≈ 25–35%; goals from possessions won near the"
+                + " opponent's goal ≈ 20–30%.\n\n| Origin | Share |\n|---|---:|\n");
+        all.goalOrigin.forEach((k, v) -> md.append(String.format(Locale.ROOT, "| %s | %.1f%% |\n", k, 100.0 * v / all.goals)));
+        md.append("\n## Who shoots\n\n| Position | Share of shots |\n|---|---:|\n");
+        all.shooters.forEach((k, v) -> md.append(String.format(Locale.ROOT, "| %s | %.1f%% |\n", k, 100.0 * v / all.shots)));
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("summary.md"), md.toString(), StandardCharsets.UTF_8);
+    }
+}

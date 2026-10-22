@@ -1,6 +1,6 @@
 # Week 3, iteration 1: `balance-0.4.0`
 
-**Status:** awaiting project-owner review. **Engine** `0.4.0-zone-v0`, **balance** `balance-0.4.0-unvalidated`. Date 2026-10-22.
+**Status:** superseded by [ITERATION_2_BALANCE_0.5.0.md](ITERATION_2_BALANCE_0.5.0.md). **Engine** `0.4.0-zone-v0`, **balance** `balance-0.4.0-unvalidated`. Date 2026-10-22.
 **Scope (owner decision):** balance work only, no UI. Fix D1 with outlet mechanics and D2 by making SECURE change team shape. Address D3–D7.
 
 Same method as [WEEK3_REPORT.md](WEEK3_REPORT.md): paired side-swapped seeds, the pair as the unit, 95% CIs; 1000 pairs per matchup and 200 per matrix cell. Results are in `reports/week3/balance-0.4.0/`.

@@ -19,7 +19,7 @@ record Option(
 
     enum Kind {
         PASS_SHORT, PASS_PROGRESSIVE, PASS_LONG, PASS_SWITCH, THROUGH_BALL, CARRY_ADVANCE, CARRY_RETAIN, SHOT, CLEARANCE,
-        CLEAR_TO_TOUCH;
+        CLEAR_TO_TOUCH, CROSS;
 
         boolean isPass() {
             return ordinal() <= THROUGH_BALL.ordinal();
@@ -34,6 +34,7 @@ record Option(
                 case THROUGH_BALL -> "THROUGH";
                 case CLEARANCE -> "CLEARANCE";
                 case CLEAR_TO_TOUCH -> "TOUCH";
+                case CROSS -> "CROSS";
                 default -> throw new IllegalStateException(name() + " is not a pass");
             };
         }

@@ -36,6 +36,16 @@ public final class ReasonCodes {
             Map.entry("THROW_IN", "Throw-in."),
             Map.entry("CLEARED_TO_TOUCH", "Under pressure, the ball was cleared into touch."),
             Map.entry("OUTLET_BALL_WON", "A long ball out of defence found the forward, who held it up."),
+            Map.entry("CORNER", "Corner kick."),
+            Map.entry("FREE_KICK", "Free kick."),
+            Map.entry("PENALTY", "Penalty kick."),
+            Map.entry("FOUL_IN_CHALLENGE", "The carrier was fouled in the challenge."),
+            Map.entry("SET_PIECE_DELIVERY_WON", "The set-piece delivery found an attacker."),
+            Map.entry("SET_PIECE_DEFENDED", "The delivery was headed clear."),
+            Map.entry("SET_PIECE_CHANCE", "A chance from a set piece."),
+            Map.entry("HEADER", "A headed attempt."),
+            Map.entry("DEFLECTED_FOR_CORNER", "The shot was deflected behind for a corner."),
+            Map.entry("PARRIED_FOR_CORNER", "The goalkeeper parried the shot behind for a corner."),
             Map.entry("PLAYER_TIRING", "The player's energy has dropped noticeably."));
 
     private ReasonCodes() {
@@ -62,6 +72,8 @@ public final class ReasonCodes {
                 boolean completed = flag(e, "completed");
                 if (flag(e, "offside")) {
                     codes.add("OFFSIDE_ON_RUN_BEHIND");
+                } else if (passType.equals("CROSS")) {
+                    codes.add(completed ? "SET_PIECE_DELIVERY_WON" : "SET_PIECE_DEFENDED");
                 } else if (!completed) {
                     if (num(e, "passerPressure") >= 0.8) codes.add("PRESSURE_CAUSED_RISKY_PASS");
                     if (num(e, "laneOpenness") < 0.4) codes.add("PASSING_LANE_BLOCKED");
@@ -78,7 +90,8 @@ public final class ReasonCodes {
             }
             case DRIBBLE -> {
                 boolean advance = "ADVANCE".equals(e.get("carryType"));
-                if (!flag(e, "completed")) codes.add("TACKLED_UNDER_PRESSURE");
+                if (flag(e, "foul")) codes.add("FOUL_IN_CHALLENGE");
+                else if (!flag(e, "completed")) codes.add("TACKLED_UNDER_PRESSURE");
                 else if (advance && num(e, "nearestDefenderMeters") < 3) codes.add("DEFENDER_BEATEN_ON_CARRY");
             }
             case INTERCEPTION, TURNOVER -> {
@@ -91,8 +104,11 @@ public final class ReasonCodes {
                 if (num(e, "pressure") >= 0.8) codes.add("SHOT_UNDER_PRESSURE");
                 if (num(e, "chanceQuality") >= 0.2) codes.add("HIGH_QUALITY_CHANCE");
                 if (num(e, "secondsSinceRegain") <= 15) codes.add("QUICK_ATTACK_AFTER_REGAIN");
+                if (e.containsKey("setPiece")) codes.add("SET_PIECE_CHANCE");
+                if (flag(e, "header")) codes.add("HEADER");
+                if (flag(e, "deflected")) codes.add("DEFLECTED_FOR_CORNER");
             }
-            case SAVE -> codes.add(flag(e, "held") ? "KEEPER_SAVE" : "REBOUND_CONCEDED");
+            case SAVE -> codes.add(flag(e, "held") ? "KEEPER_SAVE" : flag(e, "parriedOut") ? "PARRIED_FOR_CORNER" : "REBOUND_CONCEDED");
             case GOAL -> codes.add("GOAL_SCORED");
             case RESTART -> codes.add(String.valueOf(e.get("restart")));
             case FATIGUE -> codes.add("PLAYER_TIRING");

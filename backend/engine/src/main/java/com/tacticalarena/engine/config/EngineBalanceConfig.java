@@ -22,7 +22,8 @@ public record EngineBalanceConfig(
         Offside offside,
         Timing timing,
         KeeperProxies keeperProxies,
-        Outlets outlets) {
+        Outlets outlets,
+        SetPieces setPieces) {
 
     /**
      * @param postureShift      team-frame x shift of the outfield block for LOW / HIGH posture (MID = 0)
@@ -52,6 +53,8 @@ public record EngineBalanceConfig(
      * @param lateRunMaxX        with the ball in the final third, the nearest CM/AM runs into the box up to this depth
      * @param forwardFollowLow   share of the ball-follow applied when the ball is in the opponent's half, by posture
      *                           (LOW / MID / HIGH): only pressing teams push the whole block up
+     * @param holdLineDepth      out of possession, outfielders hold at least this far from goal (≈ penalty spot) ...
+     * @param holdLineBallGap    ... unless the ball is within this distance of that depth, then they drop with it
      */
     public record Movement(int postureShiftLow, int postureShiftHigh, double ballFollowX, double ballSideShiftY,
                            double widthNarrow, double widthBalanced, double widthWide, int focusShiftY,
@@ -62,7 +65,8 @@ public record EngineBalanceConfig(
                            int supportRunGap, double wingerInsidePull, double ownThirdSqueeze,
                            double compactLow, double compactMid, double compactHigh, double transitionDelaySeconds,
                            int counterCommitUnits, int restDefenceMaxX, int restMidfieldMaxX, int outletMinX,
-                           int lateRunMaxX, double forwardFollowLow, double forwardFollowMid, double forwardFollowHigh) {
+                           int lateRunMaxX, double forwardFollowLow, double forwardFollowMid, double forwardFollowHigh,
+                           int holdLineDepth, int holdLineBallGap) {
     }
 
     /**
@@ -149,20 +153,36 @@ public record EngineBalanceConfig(
     public record KeeperProxies(int pace, int finishing, int stamina) {
     }
 
+    /**
+     * Set pieces (D-059). Corners come from deflected misses and parried saves; a delivery is an aerial duel between
+     * the attacking side's best finisher and the defending side's best defender, logistic({@code deliveryBias} +
+     * {@code duelSkill} × rating gap / 20); a won duel is a header (chance quality − {@code headerPenalty} logit,
+     * assuming {@code boxPressure} and {@code boxBlockers}). A share of tackles are fouls: free kick, or a penalty
+     * inside the area (defenders foul {@code boxFoulFactor} as often there). Central free kicks within range may be shot
+     * over a wall ({@code wallPenalty} logit).
+     */
+    public record SetPieces(double cornerFromBlockedMiss, double cornerFromParry, int cornerSeconds,
+                            double deliveryBias, double duelSkill, double headerPenalty, double boxPressure,
+                            int boxBlockers, double foulShare, int freeKickSeconds, int freeKickMinRelX,
+                            int freeKickMaxLateral, double directFreeKickShare, double wallPenalty,
+                            double penaltyBias, int penaltySeconds, double boxFoulFactor) {
+    }
+
     public static EngineBalanceConfig defaults() {
         return new EngineBalanceConfig(
-                "balance-0.4.0-unvalidated",
-                new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.6, 0.8, 0.95, 2.0, 1200, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0),
+                "balance-0.5.0-unvalidated",
+                new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.6, 0.8, 0.95, 2.0, 1800, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0, 1850, 500),
                 new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6),
-                new Choice(0.55, 0.5, 1.6, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.8, 0.8, -1.65, 8.0, 0.35, -1.0, 3.0, 3500),
-                new Passing(50, 3.7, 0.6, 0.6, 0.55, 0.9, 4.0, 0.3, 0.5, 30, 800, 4000, 0.6, 1500, 0.08, 7.0, 0.8, 1800),
+                new Choice(0.55, 0.5, 1.6, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.4, 0.8, -1.65, 8.0, 0.35, -1.0, 3.0, 3500),
+                new Passing(50, 4.4, 0.6, 0.6, 0.55, 0.9, 4.0, 0.3, 6.0, 30, 800, 4000, 0.6, 1500, 0.08, 7.0, 0.8, 2200),
                 new Carrying(900, -400, 0.6, 0.5, 0.4, 1.1),
-                new Shooting(30, 7000, 1.5, 0.15, 0.5, 0.4, 0.35, 0.3, 0.4, 0.8, 0.4, 2.0, 0.4),
+                new Shooting(30, 7000, 1.95, 0.15, 0.5, 0.4, 0.35, 0.3, 0.4, 0.8, 0.4, 2.0, 0.4),
                 new Stamina(0.45, 0.22, 2.0, 1.3, 0.6, 0.3, 0.6, 0.25, 4000),
                 new Offside(100, 200, 100),
                 new Timing(3, 4, 5, 5, 5, 4, 4, 3, 3, 60, 25, 7, 15, 12),
                 new KeeperProxies(50, 20, 70),
-                new Outlets(60, 0.4, 2.0, 0.5, -0.3));
+                new Outlets(60, 0.4, 2.0, 0.5, -0.3),
+                new SetPieces(0.6, 0.5, 25, -1.0, 0.4, 0.8, 1.5, 2, 0.2, 15, 7300, 2500, 0.5, 1.5, 1.0, 40, 0.25));
     }
 
     /** SHA-256 over the canonical record rendering; attached to every round audit (spec §1.8). */

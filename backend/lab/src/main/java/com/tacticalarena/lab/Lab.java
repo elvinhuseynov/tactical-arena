@@ -35,7 +35,7 @@ import java.util.function.UnaryOperator;
  * </pre>
  */
 public final class Lab {
-    static final List<String> SUITES = List.of("side-bias", "squads", "formations", "policies", "policies-holdout", "sweep", "matrix", "matrix-focus");
+    static final List<String> SUITES = List.of("side-bias", "squads", "formations", "policies", "policies-holdout", "sweep", "matrix", "matrix-focus", "realism");
     static final long HOLDOUT_SEED = 1_000_001;
 
     private Lab() {
@@ -63,6 +63,7 @@ public final class Lab {
                     Squads.ENGINE_VERSION, config.version(), config.hash().substring(0, 16), pairs, seed);
             if (suite.equals("sweep")) runSweep(out.resolve(suite), header, pairs, seed, config);
             else if (suite.equals("matrix")) PayoffMatrix.run(out.resolve(suite), suite, PayoffMatrix.plans(), header, pairs, seed, config);
+            else if (suite.equals("realism")) Realism.run(out.resolve(suite), header, pairs, seed, config);
             else if (suite.equals("matrix-focus")) PayoffMatrix.run(out.resolve(suite), suite, PayoffMatrix.focusPlans(), header, pairs, seed, config);
             else runSuite(suite, matchups(suite), out.resolve(suite), header, pairs, seed, config);
             System.out.printf(Locale.ROOT, "%-17s done in %.1fs -> %s%n", suite, (System.nanoTime() - start) / 1e9, out.resolve(suite));

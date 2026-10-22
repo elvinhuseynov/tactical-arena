@@ -21,7 +21,7 @@ import java.util.Map;
 
 /** Three fixed fictional squads (D-010). Relative squad strength has NOT been validated. */
 public final class Squads {
-    public static final String ENGINE_VERSION = "0.4.0-zone-v0";
+    public static final String ENGINE_VERSION = "0.5.0-zone-v0";
 
     private static final Map<Archetype, List<String>> NAMES = new EnumMap<>(Map.of(
             Archetype.BALANCED, List.of("N. Grant", "A. Keller", "S. Mendes", "D. Fischer", "M. Duarte", "I. Rahman",

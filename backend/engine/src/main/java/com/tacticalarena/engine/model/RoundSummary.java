@@ -16,6 +16,8 @@ public record RoundSummary(
         PerTeam<Integer> passesAttempted,
         PerTeam<Integer> passesCompleted,
         PerTeam<BandCounts> turnoversLostByBand,
+        PerTeam<Integer> corners,
+        PerTeam<Integer> foulsCommitted,
         List<KeyEvent> keyEvents) {
 
     /** Counts by band in the losing team's own perspective; DEFENSIVE losses are the dangerous ones. */

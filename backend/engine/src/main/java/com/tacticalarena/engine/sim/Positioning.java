@@ -34,7 +34,50 @@ final class Positioning {
     }
 
     static void assignTargets(Sim sim) {
+        if (sim.setPieceSetup != null) {
+            assignSetPiece(sim, sim.setPieceSetup);
+            return;
+        }
         for (TeamId team : TeamId.values()) assignTeam(sim, team);
+    }
+
+    /** Corner or crossed free kick: attackers walk into the box, two stay back; defenders fill their own box. */
+    private static void assignSetPiece(Sim sim, TeamId attack) {
+        double[] boxY = {3800, 6200, 4600, 5400, 5000, 4200, 5800, 3400, 6600};
+        int a = 0;
+        for (Body b : sim.team(attack)) {
+            b.sprinting = false;
+            if (b == sim.holder) {
+                b.targetX = b.x;
+                b.targetY = b.y;
+                continue;
+            }
+            double rx;
+            double ry;
+            if (b.keeper()) {
+                rx = Formations.GOALKEEPER_X + 2000;
+                ry = 5000;
+            } else if (b.position() == Position.CB) {
+                rx = 5200;
+                ry = b.base.slot() % 2 == 0 ? 4000 : 6000;
+            } else {
+                rx = 9000 + (a % 3) * 200;
+                ry = boxY[a % boxY.length];
+                a++;
+            }
+            b.targetX = Pitch.rel(attack, rx);
+            b.targetY = Pitch.rel(attack, ry);
+        }
+        TeamId defending = attack.opponent();
+        int d = 0;
+        for (Body b : sim.team(defending)) {
+            b.sprinting = false;
+            double rx = b.keeper() ? 300 : d == 0 ? 1700 : 500 + (d % 3) * 350;
+            double ry = b.keeper() ? 5000 : boxY[d % boxY.length];
+            if (!b.keeper()) d++;
+            b.targetX = Pitch.rel(defending, rx);
+            b.targetY = Pitch.rel(defending, ry);
+        }
     }
 
     private static void assignTeam(Sim sim, TeamId team) {
@@ -128,7 +171,9 @@ final class Positioning {
                     double lineX = Formations.DEFENSIVE_LINE_X + (slot.x() - Formations.DEFENSIVE_LINE_X) * compact;
                     double follow = m.ballFollowOutOfPossession() * (ballRx - 5000);
                     if (follow > 0) follow *= forwardFollow;
-                    rx = Math.max(lineX + m.blockShiftOutOfPossession() + posture + follow, m.minDefensiveDepth());
+                    double holdLine = Math.min(m.holdLineDepth(), ballRx - m.holdLineBallGap());
+                    rx = Math.max(lineX + m.blockShiftOutOfPossession() + posture + follow,
+                            Math.max(m.minDefensiveDepth(), holdLine));
                     if (b.position() == Position.ST) rx = Math.max(rx, m.outletMinX());
                     double squeeze = 1 - m.ownThirdSqueeze() * Pitch.clamp((3000 - ballRx) / 3000, 0, 1);
                     ry = 5000 + (slot.y() - 5000) * width * squeeze + m.ballSideShiftY() * (ballRy - 5000);
@@ -226,7 +271,9 @@ final class Positioning {
             double meters = 0;
             if (b != sim.holder) {
                 double distance = Pitch.meters(b.x, b.y, b.targetX, b.targetY);
-                double moving = b.team == justLostBall ? Math.max(0, seconds - m.transitionDelaySeconds()) : seconds;
+                // Only players caught ahead of the ball react late; those already goal-side recover at once (D-058).
+                boolean caughtAhead = b.team == justLostBall && Pitch.rel(b.team, b.x) > Pitch.rel(b.team, sim.ballX);
+                double moving = caughtAhead ? Math.max(0, seconds - m.transitionDelaySeconds()) : seconds;
                 double reach = b.topSpeed() * moving * (b.sprinting ? 1.0 : m.movementEfficiency());
                 double f = distance <= reach || distance == 0 ? 1 : reach / distance;
                 b.x += (b.targetX - b.x) * f;

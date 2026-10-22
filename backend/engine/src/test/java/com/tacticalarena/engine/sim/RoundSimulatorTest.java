@@ -31,7 +31,7 @@ class RoundSimulatorTest {
             "passerPressure", "laneOpenness", "receiverPressure", "completed", "offside", "depthBehindLineMeters",
             "raceMarginMeters", "zone", "carryType", "pressure", "nearestDefenderMeters", "meters", "lostBand",
             "regainBand", "distanceMeters", "lateralMeters", "chanceQuality", "secondsSinceRegain", "outcome", "held",
-            "scoreBlue", "scoreRed", "restart", "energy", "blockers", "outlet", "outOfPlay");
+            "scoreBlue", "scoreRed", "restart", "energy", "blockers", "outlet", "outOfPlay", "setPiece", "header", "deflected", "parriedOut", "foul");
 
     @Test
     void sameInputsGiveIdenticalMatchesAndSeedsMatter() {
@@ -90,6 +90,14 @@ class RoundSimulatorTest {
                                 "events out of order at " + e.id());
                     }
                     if (e.type() == EventType.GOAL) goals[e.teamId().ordinal()]++;
+                    if (e.type() == EventType.PASS) {
+                        assertTrue(e.evidence().keySet().containsAll(Set.of("passType", "lengthMeters", "forwardMeters",
+                                "passerPressure", "laneOpenness", "completed")), "incomplete PASS evidence " + e);
+                    }
+                    if (e.type() == EventType.SHOT) {
+                        assertTrue(e.evidence().keySet().containsAll(Set.of("distanceMeters", "chanceQuality", "pressure",
+                                "blockers", "outcome")), "incomplete SHOT evidence " + e);
+                    }
                     previous = e;
                 }
                 assertEquals(before.score().blue() + goals[0], after.score().blue());
@@ -199,7 +207,7 @@ class RoundSimulatorTest {
         EngineBalanceConfig base = Matches.CONFIG;
         EngineBalanceConfig other = new EngineBalanceConfig("balance-other", base.movement(), base.pressing(),
                 base.choice(), base.passing(), base.carrying(), base.shooting(), base.stamina(), base.offside(),
-                base.timing(), base.keeperProxies(), base.outlets());
+                base.timing(), base.keeperProxies(), base.outlets(), base.setPieces());
         assertThrows(IllegalStateException.class, () -> RoundSimulator.simulateRound(start, Map.of(), other));
         assertNotEquals(base.hash(), other.hash());
     }

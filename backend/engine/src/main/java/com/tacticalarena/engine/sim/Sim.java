@@ -58,7 +58,13 @@ final class Sim {
     private final List<ReplayFrame> frames = new ArrayList<>();
     private final Stats stats = new Stats();
 
-    private enum Restart { NONE, GOAL, GOAL_KICK, KEEPER_HOLD, OFFSIDE, THROW_IN }
+    private enum Restart { NONE, GOAL, GOAL_KICK, KEEPER_HOLD, OFFSIDE, THROW_IN, CORNER, FREE_KICK, PENALTY }
+
+    /** Attacking team while a corner or crossed free kick is being set up (players walk into the box); else null. */
+    TeamId setPieceSetup;
+    private TeamId cornerTeam;
+    private String setPieceKind;
+    private boolean setPieceHeader;
 
     Sim(MatchState state, PerTeam<ManagerOrders> orders, EngineBalanceConfig config) {
         this.config = config;
@@ -230,6 +236,7 @@ final class Sim {
             case PASS_SWITCH -> tm.switchPass();
             case THROUGH_BALL -> tm.throughBall();
             case CLEARANCE, CLEAR_TO_TOUCH -> tm.clearance();
+            case CROSS -> tm.longPass();
             case CARRY_ADVANCE -> tm.carryAdvance();
             case CARRY_RETAIN -> tm.carryRetain();
             case SHOT -> tm.shot();
@@ -398,9 +405,18 @@ final class Sim {
         }
         e.put("completed", false);
         e.put("meters", 0.0);
-        String carryId = emit(EventType.DRIBBLE, h.team, h, null, point(h.x, h.y), point(h.x, h.y), null, e);
         Body tackler = Positioning.nearest(team(h.team.opponent()), h.x, h.y);
-        if (Pitch.meters(tackler.x, tackler.y, h.x, h.y) <= 6) {
+        boolean challenged = Pitch.meters(tackler.x, tackler.y, h.x, h.y) <= 6;
+        double foulChance = config.setPieces().foulShare() * (inPenaltyArea(h) ? config.setPieces().boxFoulFactor() : 1);
+        if (challenged && rng.next() < foulChance) {
+            e.put("foul", true);
+            emit(EventType.DRIBBLE, h.team, h, tackler, point(h.x, h.y), point(h.x, h.y), null, e);
+            stats.fouls[tackler.team.ordinal()]++;
+            giveBall(h, h.x, h.y);
+            return inPenaltyArea(h) ? Restart.PENALTY : Restart.FREE_KICK;
+        }
+        String carryId = emit(EventType.DRIBBLE, h.team, h, null, point(h.x, h.y), point(h.x, h.y), null, e);
+        if (challenged) {
             changePossession(EventType.TURNOVER, tackler, h.x, h.y, carryId);
         } else {
             looseBall(h.team, h.x, h.y, carryId);
@@ -420,7 +436,10 @@ final class Sim {
         e.put("lateralMeters", r1(Math.abs(h.relY() - 5000) * Pitch.WIDTH_M / Pitch.SIZE));
         e.put("pressure", r3(pressureOn(h)));
         e.put("chanceQuality", r3(o.chanceQuality()));
-        e.put("blockers", shotBlockers(attack, h.relX(), h.relY()));
+        int blockers = shotBlockers(attack, h.relX(), h.relY());
+        e.put("blockers", blockers);
+        if (setPieceKind != null) e.put("setPiece", setPieceKind);
+        if (setPieceHeader) e.put("header", true);
         e.put("secondsSinceRegain", Math.min(secondsSinceRegain(attack), 999));
         e.put("zone", Pitch.zoneOf(attack, h.x, h.y).id());
         Point from = point(h.x, h.y);
@@ -441,20 +460,32 @@ final class Sim {
         boolean onTarget = rng.next() < s.onTargetShare();
         if (!onTarget) {
             e.put("outcome", "MISSED");
+            boolean deflected = blockers > 0 && rng.next() < config.setPieces().cornerFromBlockedMiss();
+            if (deflected) e.put("deflected", true);
             emit(EventType.SHOT, attack, h, keeper, from, goal, null, e);
+            if (deflected) {
+                cornerTeam = attack;
+                return Restart.CORNER;
+            }
             return Restart.GOAL_KICK;
         }
         e.put("outcome", "SAVED");
         String shotId = emit(EventType.SHOT, attack, h, keeper, from, goal, null, e);
         stats.onTarget[team]++;
         boolean held = rng.next() < Models.keeperHolds(s, keeper.gk().handling());
+        boolean parriedOut = !held && rng.next() < config.setPieces().cornerFromParry();
         SortedMap<String, Object> sv = new TreeMap<>();
         sv.put("held", held);
+        if (!held) sv.put("parriedOut", parriedOut);
         emit(EventType.SAVE, attack.opponent(), keeper, h, point(keeper.x, keeper.y), point(keeper.x, keeper.y), shotId, sv);
         if (held) {
             lastRegain[attack.opponent().ordinal()] = t;
             giveBall(keeper, keeper.x, keeper.y);
             return Restart.KEEPER_HOLD;
+        }
+        if (parriedOut) {
+            cornerTeam = attack;
+            return Restart.CORNER;
         }
         double reboundX = Pitch.rel(attack, 9200);
         double reboundY = Pitch.rel(attack, 2500 + h.relY() * 0.5);
@@ -522,7 +553,124 @@ final class Sim {
                 restartEvent("OFFSIDE_FREE_KICK", holder);
                 advance(tm.offsideRestart(), possession, ballX);
             }
+            case CORNER -> corner(cornerTeam);
+            case FREE_KICK -> freeKick();
+            case PENALTY -> penalty();
         }
+    }
+
+    // ---------------------------------------------------------------- set pieces (D-059)
+
+    private boolean inPenaltyArea(Body b) {
+        return b.relX() >= Pitch.SIZE - Pitch.unitsX(16.5) && Math.abs(b.relY() - 5000) <= 20.16 / Pitch.WIDTH_M * Pitch.SIZE;
+    }
+
+    private Body best(TeamId team, Body except, java.util.function.ToIntFunction<Body> rating) {
+        Body best = null;
+        for (Body b : team(team)) {
+            if (b.keeper() || b == except) continue;
+            if (best == null || rating.applyAsInt(b) * b.fitness() > rating.applyAsInt(best) * best.fitness()) best = b;
+        }
+        return best;
+    }
+
+    private void corner(TeamId attack) {
+        stats.corners[attack.ordinal()]++;
+        double flagY = Pitch.rel(attack, Pitch.rel(attack, ballY) < 5000 ? 50 : Pitch.SIZE - 50);
+        double flagX = Pitch.rel(attack, Pitch.SIZE - 50);
+        Body taker = Positioning.nearest(team(attack).stream().filter(b -> !b.keeper()).toList(), flagX, flagY);
+        giveBall(taker, flagX, flagY);
+        restartEvent("CORNER", taker);
+        setPieceSetup = attack;
+        advance(config.setPieces().cornerSeconds(), attack, ballX);
+        setPieceSetup = null;
+        delivery(attack, taker, "CORNER");
+    }
+
+    /** Ball into the box: the attackers' best finisher contests it with the defenders' best defender. */
+    private void delivery(TeamId attack, Body taker, String kind) {
+        EngineBalanceConfig.SetPieces sp = config.setPieces();
+        TeamId defending = attack.opponent();
+        double x = Pitch.rel(attack, 9300);
+        double y = Pitch.rel(attack, 5000 + rng.symmetric(1200));
+        Body attacker = best(attack, taker, Body::finishing);
+        Body defender = best(defending, null, Body::defending);
+        double p = Models.sigmoid(sp.deliveryBias() + sp.duelSkill()
+                * (attacker.finishing() * attacker.fitness() - defender.defending() * defender.fitness()) / 20.0);
+        boolean won = rng.next() < p;
+        Option cross = new Option(Option.Kind.CROSS, attacker, x, y, Pitch.meters(taker.x, taker.y, x, y),
+                laneOpenness(taker, x, y), pressureOn(attacker), 0, 0, p, 0);
+        SortedMap<String, Object> e = passEvidence(taker, cross);
+        e.put("receiverPressure", r3(cross.receiverPressure()));
+        e.put("setPiece", kind);
+        e.put("completed", won);
+        String passId = emit(EventType.PASS, attack, taker, attacker, point(taker.x, taker.y), point(x, y), null, e);
+        stats.passesAttempted[attack.ordinal()]++;
+        attacker.x = x;
+        attacker.y = y;
+        defender.x = Pitch.rel(attack, Pitch.rel(attack, x) + 100);
+        defender.y = y;
+        if (won) {
+            stats.passesCompleted[attack.ordinal()]++;
+            giveBall(attacker, x, y);
+            shootSetPiece(attacker, kind, true);
+        } else {
+            looseBall(defending, Pitch.rel(attack, 7600), y, passId);
+        }
+    }
+
+    private void freeKick() {
+        EngineBalanceConfig.SetPieces sp = config.setPieces();
+        Body taker = holder;
+        TeamId attack = taker.team;
+        restartEvent("FREE_KICK", taker);
+        boolean dangerous = taker.relX() >= sp.freeKickMinRelX() && Math.abs(taker.relY() - 5000) <= sp.freeKickMaxLateral();
+        if (!dangerous) {
+            advance(sp.freeKickSeconds(), attack, ballX);
+            return;
+        }
+        if (rng.next() < sp.directFreeKickShare()) {
+            pause(sp.freeKickSeconds());
+            shootSetPiece(taker, "FREE_KICK", false);
+        } else {
+            setPieceSetup = attack;
+            advance(sp.freeKickSeconds(), attack, ballX);
+            setPieceSetup = null;
+            delivery(attack, taker, "FREE_KICK");
+        }
+    }
+
+    private void penalty() {
+        Body taker = holder;
+        restartEvent("PENALTY", taker);
+        pause(config.setPieces().penaltySeconds());
+        giveBall(taker, Pitch.rel(taker.team, Pitch.SIZE - Pitch.unitsX(11)), Pitch.rel(taker.team, 5000));
+        shootSetPiece(taker, "PENALTY", false);
+    }
+
+    private void shootSetPiece(Body shooter, String kind, boolean header) {
+        EngineBalanceConfig.SetPieces sp = config.setPieces();
+        EngineBalanceConfig.Shooting s = config.shooting();
+        int shotStopping = keeper(shooter.team.opponent()).gk().shotStopping();
+        double q;
+        if (kind.equals("PENALTY")) {
+            q = Models.sigmoid(sp.penaltyBias() + s.finishing() * Models.skill(shooter.finishing(), shooter.fitness())
+                    - s.keeper() * (shotStopping - 75) / 10.0);
+        } else {
+            double pressure = header ? sp.boxPressure() : 0;
+            int blockers = header ? sp.boxBlockers() : 0;
+            double open = Models.chanceQuality(s, shooter.relX(), shooter.relY(), pressure, blockers,
+                    shooter.finishing(), shooter.fitness(), shotStopping);
+            q = Models.sigmoid(Models.logit(open) - (header ? sp.headerPenalty() : sp.wallPenalty()));
+        }
+        Option shot = new Option(Option.Kind.SHOT, null, Pitch.rel(shooter.team, Pitch.SIZE), Pitch.rel(shooter.team, 5000),
+                Models.distanceToGoalM(shooter.relX(), shooter.relY()), 1, 0, 0, q, q, 0);
+        setPieceKind = kind;
+        setPieceHeader = header;
+        Restart next = shoot(shooter, shot, rng.next());
+        setPieceKind = null;
+        setPieceHeader = false;
+        applyRestart(next);
     }
 
     /** Kickoff: both sides return to their formation anchors in their own half (simplified, D-029). */
@@ -637,6 +785,7 @@ final class Sim {
                 case GOAL, SHOT, SAVE -> true;
                 case INTERCEPTION, TURNOVER -> e.reasonCodes().contains("DANGEROUS_TURNOVER");
                 case PASS -> e.reasonCodes().contains("OFFSIDE_ON_RUN_BEHIND");
+                case RESTART -> e.reasonCodes().contains("PENALTY");
                 default -> false;
             };
             if (key) {
@@ -649,7 +798,8 @@ final class Sim {
                 PerTeam.of(r3(stats.chanceQuality[0]), r3(stats.chanceQuality[1])),
                 stats.pair(stats.possession), stats.pair(stats.opponentHalf),
                 stats.pair(stats.passesAttempted), stats.pair(stats.passesCompleted),
-                PerTeam.of(stats.lostByBand[0], stats.lostByBand[1]), List.copyOf(keys));
+                PerTeam.of(stats.lostByBand[0], stats.lostByBand[1]), stats.pair(stats.corners), stats.pair(stats.fouls),
+                List.copyOf(keys));
     }
 
     private static final class Stats {
@@ -662,6 +812,8 @@ final class Sim {
         final int[] passesAttempted = new int[2];
         final int[] passesCompleted = new int[2];
         final RoundSummary.BandCounts[] lostByBand = {RoundSummary.BandCounts.ZERO, RoundSummary.BandCounts.ZERO};
+        final int[] corners = new int[2];
+        final int[] fouls = new int[2];
 
         PerTeam<Integer> pair(int[] values) {
             return PerTeam.of(values[0], values[1]);

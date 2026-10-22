@@ -94,6 +94,8 @@ export type RoundSummary = {
   passesAttempted: PerTeam<number>;
   passesCompleted: PerTeam<number>;
   turnoversLostByBand: PerTeam<BandCounts>;
+  corners: PerTeam<number>;
+  foulsCommitted: PerTeam<number>;
   keyEvents: {
     eventId: string;
     second: number;

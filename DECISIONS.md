@@ -61,15 +61,21 @@
 | D-055 | Squad modifiers rebalanced: POSSESSION pace −4, passing +5, control +5, finishing −3, defending −2; COUNTER pace +8, passing −2, control −1, finishing +2, defending +3, stamina +4 | PROPOSED | Measured equal within ±0.013 points share (600 pairs); Week 3 D3. Week 1 golden test now checks attributes for BALANCED players and keepers only |
 | D-056 | Late runs: with the ball in the final third the nearest CM/AM runs to 12.6 m from goal | PROPOSED | Shots were ~89% strikers (Week 3 D6) |
 | D-057 | Offside retune: runners up to 1 m beyond the line can still be played in behind (they check the run); timing jitter 2 m | PROPOSED | Without it DIRECT's runners on the line were filtered out and DIRECT played fewer through balls than SHORT |
+| D-058 | The 2 s reaction delay applies only to players caught ahead of the ball; those already goal-side recover at once | PROPOSED | Goals from own-third turnovers were 65% of all goals |
+| D-059 | Set pieces: corners from deflected misses (60%) and parries behind (50%); deliveries are an aerial duel (best finisher vs best defender) → header; 20% of challenges are fouls (×0.25 inside the area) → free kick or penalty; central free kicks within 28 m are 50% shot over a wall, else crossed; players walk into set-piece positions (no teleport). Summary gains `corners` and `foulsCommitted` | PROPOSED (owner chose to add set pieces, 2026-10-22) | Goals had no set-piece source |
+| D-060 | Pass completion weights receiver pressure ×6.0 (was 0.5), base raised to keep completion ≈ 87% | PROPOSED | A crowded receiver area barely mattered, so dense blocks did not make entries harder |
+| D-061 | Hold the line: out of possession outfielders do not drop deeper than 19.4 m unless the ball is within 5.2 m of that depth | PROPOSED | Ball-follow pulled back lines onto the six-yard line with the ball 20 m out; main fix for LOW |
+| D-062 | After-regain retune: COUNTER progress boost ×1.4 (was ×1.8); COUNTER commits full-backs and CM/DM 18.9 m forward (was 12.6 m) | PROPOSED | COUNTER was a free win; its risk now comes from the exposed shape |
+| D-063 | Through balls need ≥ 23 m of space behind the line (was 19 m) | PROPOSED | Stronger receiver-pressure term made free runners too attractive |
 
-### D-032 note — exactly how each control acts (balance `balance-0.4.0-unvalidated`)
+### D-032 note — exactly how each control acts (balance `balance-0.5.0-unvalidated`)
 | Control | Movement / positioning effect | Choice-preference effect |
 |---|---|---|
 | Buildup | Runners hold 9.5 / 4.2 / 1.3 m short of the opponent line (SHORT / MIXED / DIRECT) | Preferred pass length 10 / 16 / 28 m |
 | Defensive posture | Out of possession: block shifted −9.4 / 0 / +9.4 m from the D-042 base, compacted ×0.6 / 0.8 / 0.95, follows the ball into the opponent half ×0 / 0.4 / 1.0; ×0.3 of the shift in possession; pressers 1-0 / 2-1 / 2-2 (own half – opponent half), at least 3 in the own third | — |
 | Attacking focus | Off-ball midfielders/wingers shift ±7.5 m laterally, or squeeze toward the centre (×0.75); strikers unaffected | +0.4 utility for receivers in the focus lanes |
 | Defensive width | Out-of-possession lateral spread ×0.65 / 0.8 / 0.95 | — |
-| After regain | For 12 s: COUNTER pushes full-backs and CM/DM 12.6 m forward; SECURE holds the back line ≤ 31 m and CM/DM ≤ 47 m | For 12 s after winning the ball: progress ×1.8 (COUNTER) or safety ×1.8 (SECURE) |
+| After regain | For 12 s: COUNTER pushes full-backs and CM/DM 18.9 m forward; SECURE holds the back line ≤ 31 m and CM/DM ≤ 47 m | For 12 s after winning the ball: progress ×1.4 (COUNTER) or safety ×1.8 (SECURE) |
 | Mark player | Nearest outfielder shadows the target goal-side and sprints | — |
 | Target defender | Runners drift halfway toward the target's channel | +0.35 utility for passes into his area |
 
@@ -77,7 +83,7 @@ Each effect is checked by a controlled experiment in `TacticalBehaviourTest` (ne
 
 ### Week 2 simplifications (explicit, per 04 §2)
 - Zone-level spatial model with straight-line movement; no physics, no ball flight time, no aerial duels or headers.
-- No fouls, cards, throw-ins, corners, free kicks other than offside, penalties, injuries or substitutions.
+- Set pieces are approximate (D-059): no cards, injuries, substitutions, aerial ratings (finishing/defending stand in), indirect free kicks or advantage.
 - Kickoff repositioning is instantaneous.
 - A player who recovers a loose ball is moved to the ball.
 - Offside is only judged for through balls; ordinary passes to players clearly beyond the line are simply not chosen.
@@ -88,7 +94,9 @@ Each effect is checked by a controlled experiment in `TacticalBehaviourTest` (ne
 
 ### Calibration snapshots — exploratory, NOT validation
 
-**balance-0.4.0** (current): mirrored BALANCED 4-3-3 → 2.2 goals, ~25 shots, 83% pass completion, 3.6 offsides per match; 65% of goals come from possessions won in the opponent's defensive third (main open defect). See [reports/week3/ITERATION_1_BALANCE_0.4.0.md](reports/week3/ITERATION_1_BALANCE_0.4.0.md).
+**balance-0.5.0** (current): 900 mirrored matches → 2.50 goals, 24.6 shots, 0.099 chance quality/shot, 88% pass completion, 9.2 corners, 26 fouls, 0.28 penalties; 23.9% of goals from possessions won in the opponent's defensive third, 35.8% from set pieces. See [reports/week3/ITERATION_2_BALANCE_0.5.0.md](reports/week3/ITERATION_2_BALANCE_0.5.0.md).
+
+**balance-0.4.0** (superseded): mirrored BALANCED 4-3-3 → 2.2 goals, ~25 shots, 83% pass completion, 3.6 offsides per match; 65% of goals come from possessions won in the opponent's defensive third (main open defect). See [reports/week3/ITERATION_1_BALANCE_0.4.0.md](reports/week3/ITERATION_1_BALANCE_0.4.0.md).
 
 **balance-0.3.0** (superseded): mirrored BALANCED 4-3-3, 200 matches → 2.13 goals, 21.4 shots, 0.099 chance quality/shot, 83.5% pass completion, 4.0 offsides per match. Full Week 3 results, defects D1–D8 and reproduction steps: [reports/week3/WEEK3_REPORT.md](reports/week3/WEEK3_REPORT.md).
 

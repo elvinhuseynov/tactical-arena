@@ -43,7 +43,7 @@ These files supersede any conflicting advice in the earlier feasibility studies 
 |---|---|
 | `backend/engine` | Pure Java 17 engine: model, Mulberry32 RNG, 20-zone pitch, squads, order/state validation, public projection, `RoundSimulator.simulateRound`, headless CLI. No Spring, IO, clock or `Math.random`. |
 | `backend/engine` … `policy` | Bot managers (PASSIVE, RANDOM, REACTIVE, COUNTER, STATIC) that see only public information, plus `MatchRunner`. |
-| `backend/lab` | Week 3 batch runner: paired side-swapped seeds, CIs, control sweep, payoff matrix → `reports/week3/`. |
+| `backend/lab` | Week 3 batch runner: paired side-swapped seeds, CIs, control sweep, payoff matrices, realism suite → `reports/week3/`. |
 | `backend/api` | Spring Boot 4 app. Today it serves only `GET /api/fixtures/demo` (public projection) and `/actuator/health`. |
 | `apps/web` | Next.js 16 (App Router) + Chakra UI v3. Spike-status page and a read-only fixture pitch at `/dev/pitch`. |
 | `packages/contracts` | TypeScript mirror of the **public** API shapes; the Java records are canonical. |
@@ -65,4 +65,4 @@ npm run dev                                 # Next.js on :3000 → open /dev/pit
 
 CLI options: `--seed`, `--blue-squad`/`--red-squad` (`BALANCED|POSSESSION|COUNTER`), `--blue-formation`/`--red-formation` (`4-3-3|4-4-2|4-2-3-1`), `--blue-tactics`/`--red-tactics` as `buildUp,posture,focus,width,regain` (e.g. `DIRECT,HIGH,LEFT,NARROW,COUNTER`), `--blue-policy`/`--red-policy` (`PASSIVE|RANDOM|REACTIVE|COUNTER|STATIC:<tactics>`), `--blue-policy-seed`/`--red-policy-seed`, `--trace N`. Any row of a batch `games.csv` can be replayed exactly with these options.
 
-The engine's behaviour, calibration snapshot, simplifications and proposed mechanics are recorded in [DECISIONS.md](DECISIONS.md). Week 3 findings and the open defects list are in [reports/week3/WEEK3_REPORT.md](reports/week3/WEEK3_REPORT.md). The match output is **not** validated football realism.
+The engine's behaviour, calibration snapshot, simplifications and proposed mechanics are recorded in [DECISIONS.md](DECISIONS.md). Week 3 findings are in [reports/week3/WEEK3_REPORT.md](reports/week3/WEEK3_REPORT.md); the latest balance iteration and open defects are in [reports/week3/ITERATION_2_BALANCE_0.5.0.md](reports/week3/ITERATION_2_BALANCE_0.5.0.md). The match output is **not** validated football realism.
