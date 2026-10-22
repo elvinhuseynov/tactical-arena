@@ -1,0 +1,192 @@
+package com.tacticalarena.lab;
+
+import com.tacticalarena.engine.config.EngineBalanceConfig;
+import com.tacticalarena.engine.data.Archetype;
+import com.tacticalarena.engine.data.Squads;
+import com.tacticalarena.engine.model.FormationId;
+import com.tacticalarena.engine.model.ManagerOrders;
+import com.tacticalarena.engine.model.TargetedOrder;
+import com.tacticalarena.engine.model.TeamId;
+import com.tacticalarena.engine.model.TeamTactics;
+import com.tacticalarena.engine.model.TeamTactics.AfterRegain;
+import com.tacticalarena.engine.model.TeamTactics.AttackFocus;
+import com.tacticalarena.engine.model.TeamTactics.BuildUp;
+import com.tacticalarena.engine.model.TeamTactics.DefensivePosture;
+import com.tacticalarena.engine.model.TeamTactics.DefensiveWidth;
+import com.tacticalarena.engine.policy.Policies;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.BiFunction;
+import java.util.function.UnaryOperator;
+
+/**
+ * Week 3 batch runner (TA-016/017/019). Every suite is reproducible from its name, pair count, base seed and
+ * the config hash recorded in each output row.
+ *
+ * <pre>
+ * ./gradlew :lab:run --args="all --pairs 500"
+ * ./gradlew :lab:run --args="policies --pairs 1000 --base-seed 1000001 --out reports/week3/holdout"
+ * </pre>
+ */
+public final class Lab {
+    static final List<String> SUITES = List.of("side-bias", "squads", "formations", "policies", "policies-holdout", "sweep", "matrix");
+    static final long HOLDOUT_SEED = 1_000_001;
+
+    private Lab() {
+    }
+
+    public static void main(String[] args) throws IOException {
+        if (args.length == 0) throw new IllegalArgumentException("Usage: <suite|all> [--pairs N] [--base-seed S] [--out DIR]; suites " + SUITES);
+        String which = args[0];
+        int pairs = 500;
+        long baseSeed = 1;
+        Path out = Path.of("reports/week3");
+        for (int i = 1; i + 1 < args.length; i += 2) {
+            switch (args[i]) {
+                case "--pairs" -> pairs = Integer.parseInt(args[i + 1]);
+                case "--base-seed" -> baseSeed = Long.parseLong(args[i + 1]);
+                case "--out" -> out = Path.of(args[i + 1]);
+                default -> throw new IllegalArgumentException("Unknown option " + args[i]);
+            }
+        }
+        EngineBalanceConfig config = EngineBalanceConfig.defaults();
+        for (String suite : which.equals("all") ? SUITES : List.of(which)) {
+            long start = System.nanoTime();
+            long seed = suite.equals("policies-holdout") ? HOLDOUT_SEED : baseSeed;
+            String header = String.format(Locale.ROOT, "engine `%s`, balance `%s`, config hash `%s`, %d pairs per matchup, base seed %d.",
+                    Squads.ENGINE_VERSION, config.version(), config.hash().substring(0, 16), pairs, seed);
+            if (suite.equals("sweep")) runSweep(out.resolve(suite), header, pairs, seed, config);
+            else if (suite.equals("matrix")) PayoffMatrix.run(out.resolve(suite), header, pairs, seed, config);
+            else runSuite(suite, matchups(suite), out.resolve(suite), header, pairs, seed, config);
+            System.out.printf(Locale.ROOT, "%-17s done in %.1fs -> %s%n", suite, (System.nanoTime() - start) / 1e9, out.resolve(suite));
+        }
+    }
+
+    static List<Matchup> matchups(String suite) {
+        Archetype b = Archetype.BALANCED;
+        FormationId f433 = FormationId.F_4_3_3;
+        List<Matchup> list = new ArrayList<>();
+        switch (suite) {
+            case "side-bias" -> {
+                for (Archetype a : Archetype.values()) list.add(Matchup.of("PASSIVE", a, f433, "PASSIVE", a, f433));
+                list.add(Matchup.of("RANDOM", b, f433, "RANDOM", b, f433));
+            }
+            case "squads" -> {
+                list.add(Matchup.of("PASSIVE", b, f433, "PASSIVE", Archetype.POSSESSION, f433));
+                list.add(Matchup.of("PASSIVE", b, f433, "PASSIVE", Archetype.COUNTER, f433));
+                list.add(Matchup.of("PASSIVE", Archetype.POSSESSION, f433, "PASSIVE", Archetype.COUNTER, f433));
+            }
+            case "formations" -> {
+                FormationId[] fs = FormationId.values();
+                for (int i = 0; i < fs.length; i++) {
+                    for (int j = i + 1; j < fs.length; j++) list.add(Matchup.of("PASSIVE", b, fs[i], "PASSIVE", b, fs[j]));
+                }
+            }
+            case "policies" -> {
+                List<String> p = Policies.NAMES;
+                for (int i = 0; i < p.size(); i++) {
+                    for (int j = i; j < p.size(); j++) list.add(Matchup.of(p.get(j), b, f433, p.get(i), b, f433));
+                }
+            }
+            case "policies-holdout" -> {
+                // Unseen seeds and unseen, asymmetric squad/formation combinations; each assignment both ways.
+                List<String> p = Policies.NAMES;
+                for (int i = 0; i < p.size(); i++) {
+                    for (int j = i + 1; j < p.size(); j++) {
+                        list.add(Matchup.of(p.get(j), Archetype.POSSESSION, FormationId.F_4_2_3_1, p.get(i), Archetype.COUNTER, FormationId.F_4_4_2));
+                        list.add(Matchup.of(p.get(j), Archetype.COUNTER, FormationId.F_4_4_2, p.get(i), Archetype.POSSESSION, FormationId.F_4_2_3_1));
+                    }
+                }
+            }
+            default -> throw new IllegalArgumentException("Unknown suite " + suite + "; expected " + SUITES);
+        }
+        return list;
+    }
+
+    private static void runSuite(String suite, List<Matchup> matchups, Path dir, String header, int pairs, long seed,
+                                 EngineBalanceConfig config) throws IOException {
+        List<GameRow> all = new ArrayList<>();
+        List<MatchupSummary> summaries = new ArrayList<>();
+        Map<String, Map<String, Integer>> usage = new TreeMap<>();
+        for (Matchup m : matchups) {
+            List<PairedRunner.Game<TacticUsage.SideUsage>> games = PairedRunner.run(suite, m, pairs, seed, config, TacticUsage::of);
+            List<GameRow> rows = games.stream().map(PairedRunner.Game::row).toList();
+            all.addAll(rows);
+            summaries.add(MatchupSummary.of(m, rows));
+            if (suite.startsWith("policies")) {
+                for (PairedRunner.Game<TacticUsage.SideUsage> g : games) {
+                    TacticUsage.add(usage, m.policyA(), g.metrics().sideA());
+                    TacticUsage.add(usage, m.policyB(), g.metrics().sideB());
+                }
+            }
+        }
+        Reports.write(dir, suite, header, all, summaries, usage, "");
+    }
+
+    // ------------------------------------------------------------------ TA-019 control sweep
+
+    private record Variant(String control, String value, BiFunction<ManagerOrders, TeamId, ManagerOrders> adjust) {
+    }
+
+    private static Variant tactic(String control, String value, UnaryOperator<TeamTactics> change) {
+        return new Variant(control, value, (o, side) -> o.withTactics(change.apply(o.tactics())));
+    }
+
+    static List<Variant> variants() {
+        List<Variant> v = new ArrayList<>();
+        for (BuildUp x : BuildUp.values()) v.add(tactic("buildUp", x.name(), t -> new TeamTactics(x, t.defensivePosture(), t.attackFocus(), t.defensiveWidth(), t.afterRegain())));
+        for (DefensivePosture x : DefensivePosture.values()) v.add(tactic("defensivePosture", x.name(), t -> new TeamTactics(t.buildUp(), x, t.attackFocus(), t.defensiveWidth(), t.afterRegain())));
+        for (AttackFocus x : AttackFocus.values()) v.add(tactic("attackFocus", x.name(), t -> new TeamTactics(t.buildUp(), t.defensivePosture(), x, t.defensiveWidth(), t.afterRegain())));
+        for (DefensiveWidth x : DefensiveWidth.values()) v.add(tactic("defensiveWidth", x.name(), t -> new TeamTactics(t.buildUp(), t.defensivePosture(), t.attackFocus(), x, t.afterRegain())));
+        for (AfterRegain x : AfterRegain.values()) v.add(tactic("afterRegain", x.name(), t -> new TeamTactics(t.buildUp(), t.defensivePosture(), t.attackFocus(), t.defensiveWidth(), x)));
+        // Opponent is BALANCED 4-3-3: slot 10 is the striker, slot 3 a centre-back.
+        v.add(new Variant("targetedOrder", "NONE", (o, side) -> o));
+        v.add(new Variant("targetedOrder", "MARK_STRIKER", (o, side) -> new ManagerOrders(o.formation(), o.tactics(),
+                new TargetedOrder.MarkPlayer(side.opponent() + "-BALANCED-10"))));
+        v.add(new Variant("targetedOrder", "TARGET_CB", (o, side) -> new ManagerOrders(o.formation(), o.tactics(),
+                new TargetedOrder.TargetDefender(side.opponent() + "-BALANCED-3"))));
+        return v;
+    }
+
+    private static void runSweep(Path dir, String header, int pairs, long seed, EngineBalanceConfig config) throws IOException {
+        Archetype b = Archetype.BALANCED;
+        FormationId f = FormationId.F_4_3_3;
+        List<GameRow> all = new ArrayList<>();
+        List<MatchupSummary> summaries = new ArrayList<>();
+        StringBuilder md = new StringBuilder("\n## Observable consequences per control (side A, vs PASSIVE defaults)\n\n")
+                .append("One control changed from the defaults, everything else equal. Mean [95% CI over pairs].\n");
+        String currentControl = "";
+        for (Variant variant : variants()) {
+            Matchup m = Matchup.adjusted("PASSIVE", b, f, "PASSIVE", b, f, variant.control() + "=" + variant.value(), variant.adjust());
+            List<PairedRunner.Game<SweepMetrics>> games = PairedRunner.run("sweep", m, pairs, seed, config, SweepMetrics::of);
+            List<GameRow> rows = games.stream().map(PairedRunner.Game::row).toList();
+            all.addAll(rows);
+            MatchupSummary summary = MatchupSummary.of(m, rows);
+            summaries.add(summary);
+            if (!variant.control().equals(currentControl)) {
+                currentControl = variant.control();
+                md.append("\n### ").append(currentControl).append("\n\n| Value | Points share | Shots for | Shots against |");
+                SweepMetrics.NAMES.forEach(n -> md.append(' ').append(n).append(" |"));
+                md.append("\n|---|---|---|---|").append("---|".repeat(SweepMetrics.NAMES.size())).append('\n');
+            }
+            md.append("| ").append(variant.value()).append(" | ").append(summary.pointsShareA().format(3)).append(" | ")
+                    .append(summary.shotsForA().format(1)).append(" | ").append(summary.shotsAgainstA().format(1)).append(" |");
+            for (int i = 0; i < SweepMetrics.NAMES.size(); i++) {
+                int metric = i;
+                double[] units = new double[pairs];
+                for (int p = 0; p < pairs; p++) {
+                    units[p] = (games.get(2 * p).metrics().get(metric) + games.get(2 * p + 1).metrics().get(metric)) / 2;
+                }
+                md.append(' ').append(Estimate.of(units).format(metric == 5 ? 3 : 1)).append(" |");
+            }
+            md.append('\n');
+        }
+        Reports.write(dir, "sweep", header, all, summaries, Map.of(), md.toString());
+    }
+}

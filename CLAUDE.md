@@ -11,8 +11,15 @@ Before doing any implementation, read `README.md`, `01_PRODUCT_CHARTER.md`, `02_
 - Fair competitive access; no permanent ranked stat advantages.
 - First four-week stage focuses on measurement, not shipping the entire product.
 
+## Stack (D-023 – D-026, approved 2026-10-22)
+- `backend/engine`: pure Java 17 engine (no Spring/IO/clock/`Math.random`; `StrictMath` for maths). All coefficients live in `EngineBalanceConfig`; bump its `version` on any change.
+- `backend/api`: Spring Boot 4. Only ever serialize `PublicMatchView`/public records — never `MatchState`, `ManagerOrders` or `PrivateAudit` before full time.
+- `apps/web`: Next.js 16 App Router + Chakra UI v3, Apple-inspired theme in `src/theme/system.ts`. Read `node_modules/next/dist/docs` before using Next APIs (see `apps/web/AGENTS.md`).
+- `backend/lab`: batch experiments (`npm run lab -- <suite> --pairs N`). Never tune engine coefficients against bot-vs-bot results; judge on mirrored PASSIVE games and single-control sweeps.
+- Tests: JUnit 5 (`cd backend && ./gradlew build`) and Vitest (`npm run test:web`). Only crucial business cases.
+
 ## Workflow
-- A Week 1 foundation is already present. First audit it and run its tests; then implement **Week 2 tickets TA-008 to TA-013 only**. Do not start Week 3 without project-owner review.
+- Weeks 1–3 are implemented (Week 1 ported to Java; Week 2 TA-008 to TA-013; Week 3 TA-014 to TA-019) and awaiting owner review, including defects D1–D8 in `reports/week3/WEEK3_REPORT.md`. Do not start Week 4 without project-owner review.
 - Any conflicting interpretation or new mechanic must be entered into `DECISIONS.md` with status `PROPOSED` rather than silently implemented.
 - Never use hidden opponent state to power a bot policy that purports to mimic human tactical skill.
 - No direct `strategy A > strategy B` probability bonuses.

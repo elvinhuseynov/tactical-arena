@@ -1,6 +1,6 @@
 # Tactical Arena — Decision Register
 
-**Last updated:** 2026-10-21. This register is the explicit source of truth for project decisions. Any change requires rationale and project-owner approval.
+**Last updated:** 2026-10-22. This register is the explicit source of truth for project decisions. Any change requires rationale and project-owner approval.
 
 | ID | Decision | Status | Rationale |
 |---|---|---|---|
@@ -26,6 +26,73 @@
 | D-020 | Full spatial engine and PixiJS visuals after zone prototype | DEFERRED | Do not pre-commit expensive geometry before fun validated |
 | D-021 | No paid packs, stat advantages, or paid scouting | LOCKED | Fairness and product positioning |
 | D-022 | Conditional plans respond only to observed match situations | TARGET | Mind games without cheating |
+| D-023 | Server is Java 17 + Spring Boot 4; the engine is ported to a pure Java module (`backend/engine`) and the TypeScript engine is retired | APPROVED (owner, 2026-10-22) | Single authoritative implementation; port verified bit-identical (RNG + fixtures) against Week 1 golden vectors |
+| D-024 | Web client is Next.js (App Router) + TypeScript + Chakra UI v3 with an Apple-inspired theme | APPROVED (owner, 2026-10-22) | Owner stack choice; consistent with D-001 |
+| D-025 | Tests: JUnit 5 for engine/API, Vitest for web; only crucial business cases | APPROVED (owner, 2026-10-22) | Owner preference; engine invariants live next to the engine |
+| D-026 | Web and API skeletons built ahead of Week 4: read-only fixture preview, no gameplay UI, rooms, DB or auth | APPROVED (owner, 2026-10-22) | Scaffolding only; Week 4 scope unchanged |
+| D-027 | Coordinate frames: absolute pitch with RED stored as a 180° rotation; zones in the owning team's frame; `PlayerState.slot` binds each player to a formation slot (slot 0 = GK) | PROPOSED | Makes Week 1's implicit convention explicit; fixes unchecked order-formation/slot consistency |
+| D-028 | Coarse offside: line = second-last defender (and ball); 1 m tolerance; ±3.5 m run-timing jitter on through balls only; offside → free kick to nearest defender | PROPOSED | High lines need a cost (02 §9); deliberately approximate |
+| D-029 | Restarts: kickoff resets both sides to formation anchors in their own half (after goals, at 0' and 45'); goal kick after a miss; keeper holds after a save; offside free kick. Durations in `Timing` | PROPOSED | Minimal restart set for continuous play |
+| D-030 | Turnovers: a failed pass is intercepted by the opponent nearest the pass line if within 7 m; otherwise the loose ball goes to whichever side arrives first (logistic on arrival-time gap) | PROPOSED | Possession can flip repeatedly within a round from spatial context |
+| D-031 | Fatigue: drain per second + per metre moved, scaled by stamina; no performance effect above 60% energy, linear to −25% at 0; no halftime recovery; keepers drain at 30% | PROPOSED | Pressing/sprinting cost energy proportionally (02 §9) |
+| D-032 | Choice vs execution: softmax over utility picks the intention; logistic models resolve success. Tactics only move targets and preferences (see note below), never success probabilities | PROPOSED | Implements D-006 and 03 §6 |
+| D-033 | Role tendencies: strikers converge centrally in possession; carries in the attacking half head toward goal | PROPOSED | Without them 4-4-2 strikers only shot from wide angles (lost ~53/60 vs 4-3-3) |
+| D-034 | Possession, positions and energy persist across round boundaries; the last action of a round is clamped to 540 s; the after-regain window resets at a round boundary | PROPOSED | Continuous match context across rounds |
+| D-035 | Chance quality is conditional on distance, lateral angle, pressure, finishing and the keeper's shot-stopping; 40% of non-goals are on target; keeper hold chance depends on handling | PROPOSED | Uncalibrated; labelled "chance quality", not xG |
+| D-036 | Week 3 (TA-014 – TA-019) authorised; stop again before Week 4 | APPROVED (owner said "Continue" after the Week 2 report, 2026-10-22) | Stage gate in 04_BUILD_PLAN |
+| D-037 | `ReplayFrame` carries `possessionTeamId` | PROPOSED | Who has the ball is visible on the pitch; bots and the replay UI need it |
+| D-038 | Bots: `Policy` + `PolicyContext` (public view, own orders, public history only), each with its own seeded stream; PASSIVE, RANDOM, REACTIVE, COUNTER, STATIC | PROPOSED | Same information and permissions as a human (TA-014/015); reflection test guards the barrier |
+| D-039 | COUNTER's perception thresholds are set at midpoints of observable scales measured against passive opponents | PROPOSED | A human learns these by watching; never set from bot-vs-bot results |
+| D-040 | Batch methodology: paired side-swapped seeds, pair = unit, 95% normal CIs, holdout seeds ≥ 1,000,001 with unseen squad pairings, reproducible rows | PROPOSED | TA-016/017; avoids side and seed confounding |
+| D-041 | Posture is a defensive setting: full shift out of possession, ×0.3 in possession | PROPOSED | 0.2.0 kept LOW teams deep while attacking (2 shots/game) |
+| D-042 | Defending block: base shift +9.4 m, ball-follow 0.5, 6.3 m depth floor, vertical compactness ×0.6/0.8/0.95 by posture → lines ≈ 17/27/35 m | PROPOSED | 0.2.0 lines were 6/19/29 m; LOW sat on its goal line |
+| D-043 | Defending the own third: at least 3 players engage the ball; others mark goal-side of attackers within 15 m; lateral squeeze up to 50% | PROPOSED | Pure zones left the centre empty; strikers walked in from 4 m |
+| D-044 | Through balls only when ≥ 19 m lies behind the line | PROPOSED | A deep line has no space in behind; the keeper claims it |
+| D-045 | Shot blocking: each outfield defender within 2 m of the shooter→goal line costs −0.4 logit chance quality; count is public evidence (`blockers`) | PROPOSED | Packed defences must matter spatially, not via a posture bonus |
+| D-046 | Sprinting metres (pressing, marking) cost 2× energy | PROPOSED | HIGH pressing cost almost nothing in 0.2.0 |
+| D-047 | 2 s reaction delay for the side that has just lost the ball | PROPOSED | Instant counter-pressing over-rewarded pressing near goal |
+| D-048 | Role tendencies: strikers ignore attack focus; CM/AM support 8 m behind the ball in the attacking half; wingers move 40% toward the box when the ball is in the final third | PROPOSED | Focus dragged strikers wide; shots were ~95% strikers |
+| D-049 | Passing/offside retune: long passes −0.55 logit per 10 m (bias raised), run-timing jitter 2.5 m, DIRECT runners 1.2 m short of the line | PROPOSED | DIRECT was nearly free; 17 offsides/game under DIRECT |
+
+### D-032 note — exactly how each control acts (balance `balance-0.3.0-unvalidated`)
+| Control | Movement / positioning effect | Choice-preference effect |
+|---|---|---|
+| Buildup | Runners hold 9.5 / 4.2 / 1.3 m short of the opponent line (SHORT / MIXED / DIRECT) | Preferred pass length 10 / 16 / 28 m |
+| Defensive posture | Out of possession: block shifted −9.4 / 0 / +9.4 m from the D-042 base and compacted ×0.6 / 0.8 / 0.95; ×0.3 of the shift in possession; pressers 1-0 / 2-1 / 2-2 (own half – opponent half), at least 3 in the own third | — |
+| Attacking focus | Off-ball midfielders/wingers shift ±7.5 m laterally, or squeeze toward the centre (×0.75); strikers unaffected | +0.4 utility for receivers in the focus lanes |
+| Defensive width | Out-of-possession lateral spread ×0.65 / 0.8 / 0.95 | — |
+| After regain | — | For 12 s after winning the ball: progress ×1.8 (COUNTER) or safety ×1.8 (SECURE) |
+| Mark player | Nearest outfielder shadows the target goal-side and sprints | — |
+| Target defender | Runners drift halfway toward the target's channel | +0.35 utility for passes into his area |
+
+Each effect is checked by a controlled experiment in `TacticalBehaviourTest` (neutralising the effects makes those tests fail, verified 2026-10-22) and measured at scale in `reports/week3/balance-0.3.0/sweep`.
+
+### Week 2 simplifications (explicit, per 04 §2)
+- Zone-level spatial model with straight-line movement; no physics, no ball flight time, no aerial duels or headers.
+- No fouls, cards, throw-ins, corners, free kicks other than offside, penalties, injuries or substitutions.
+- Kickoff repositioning is instantaneous.
+- A player who recovers a loose ball is moved to the ball.
+- Offside is only judged for through balls; ordinary passes to players clearly beyond the line are simply not chosen.
+- Shots: one probability per attempt; no blocks, deflections or set-piece shots; rebounds go to whoever arrives first.
+- Keepers have no outfield ratings; fixed proxies (pace 50, finishing 20, stamina 70) are in the config.
+- Carries are ~9.5 m steps (≈ 380 per match in 0.3.0); possession changes ≈ 280 per match.
+- No out-balls to a target forward, keeper distribution choice or clearances into touch — the main reason LOW is dominated (Week 3 defect D1).
+
+### Calibration snapshots — exploratory, NOT validation
+
+**balance-0.3.0** (current): mirrored BALANCED 4-3-3, 200 matches → 2.13 goals, 21.4 shots, 0.099 chance quality/shot, 83.5% pass completion, 4.0 offsides per match. Full Week 3 results, defects D1–D8 and reproduction steps: [reports/week3/WEEK3_REPORT.md](reports/week3/WEEK3_REPORT.md).
+
+**balance-0.2.0** (Week 2, superseded):
+100 headless matches per row, static default orders, `balance-0.2.0-unvalidated` (W/D/L is from BLUE's side):
+
+| Matchup | Goals/match | Shots/match | Pass completion | W/D/L |
+|---|---:|---:|---:|---|
+| BALANCED 4-3-3 vs BALANCED 4-3-3 (mirror) | 1.69 | 21.3 | 81.0% | 31/37/32 |
+| BALANCED 4-3-3 vs BALANCED 4-4-2 | 1.74 | 21.2 | 79.5% | 32/34/34 |
+| BALANCED 4-4-2 vs BALANCED 4-3-3 | 1.86 | 21.1 | 79.3% | 42/25/33 |
+| POSSESSION 4-3-3 vs COUNTER 4-4-2 | 1.87 | 21.3 | 79.3% | 42/36/22 |
+
+No uncertainty intervals or paired side swaps yet (Week 3, TA-016/017). The POSSESSION–COUNTER gap is a candidate squad imbalance to investigate, not a finding.
 
 ## Product-design questions intentionally open
 - Should the eventual game have 10 or 12 tactical phases? Start 10, test and compare.

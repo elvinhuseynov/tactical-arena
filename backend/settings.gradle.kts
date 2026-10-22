@@ -1,3 +1,3 @@
 rootProject.name = "tactical-arena"
 
-include("engine", "api")
+include("engine", "api", "lab")

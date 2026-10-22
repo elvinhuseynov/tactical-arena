@@ -1,7 +1,7 @@
 # Tactical Arena — Development Pack v2.1
 
-**Status:** Approved for a **timeboxed discovery/engine spike**, not approved for full production spend. Initial Week 1 foundation is implemented and locally tested.  
-**Date:** 2026-10-21  
+**Status:** Approved for a **timeboxed discovery/engine spike**, not approved for full production spend. Week 1 is ported to Java; Week 2 (headless engine) and Week 3 (bots, batch experiments) are implemented and awaiting owner review.  
+**Date:** 2026-10-22  
 **Platform:** Responsive web first  
 **Genre:** Competitive, live, simultaneous-order 11v11 football tactics duel.
 
@@ -37,25 +37,32 @@ Two human managers command different but fairly budgeted 11-player teams; each s
 
 These files supersede any conflicting advice in the earlier feasibility studies while retaining the overall product vision.
 
-## Runnable Week 1 starter (included)
+## Repository layout (stack: D-023 – D-026)
 
-The pack includes actual TypeScript code, not just planning documents:
-- `packages/shared-types`: 11v11 and tactical contracts.
-- `packages/tactics`: default tactics and validation.
-- `packages/game-data`: three fictional archetypes and match fixtures.
-- `packages/match-engine`: 20-zone formations, seeded deterministic RNG, match-state validation and public-safe projection.
-- `apps/simulator/fixture.mjs`: prints 22 players and their starting positions.
-- `tests/foundation.test.mjs`: seven baseline tests.
+| Path | What it is |
+|---|---|
+| `backend/engine` | Pure Java 17 engine: model, Mulberry32 RNG, 20-zone pitch, squads, order/state validation, public projection, `RoundSimulator.simulateRound`, headless CLI. No Spring, IO, clock or `Math.random`. |
+| `backend/engine` … `policy` | Bot managers (PASSIVE, RANDOM, REACTIVE, COUNTER, STATIC) that see only public information, plus `MatchRunner`. |
+| `backend/lab` | Week 3 batch runner: paired side-swapped seeds, CIs, control sweep, payoff matrix → `reports/week3/`. |
+| `backend/api` | Spring Boot 4 app. Today it serves only `GET /api/fixtures/demo` (public projection) and `/actuator/health`. |
+| `apps/web` | Next.js 16 (App Router) + Chakra UI v3. Spike-status page and a read-only fixture pitch at `/dev/pitch`. |
+| `packages/contracts` | TypeScript mirror of the **public** API shapes; the Java records are canonical. |
 
-Run with Node.js 20+:
+The Week 1 TypeScript starter was retired after the Java port reproduced its RNG sequences and fixtures bit-for-bit (`backend/engine/src/test/resources/week1-golden.json`).
+
+## Running it
+
+Requires JDK 17+ and Node.js 20.9+. Gradle is provided by the wrapper.
 
 ```bash
-npm install
-npm run typecheck
-npm test
-npm run fixture
+npm install                                 # web + contracts workspaces
+npm test                                    # Vitest (web) + ./gradlew build (engine + API tests)
+npm run match -- --seed 42 --trace 15       # 90-minute headless AI-vs-AI match with event trace
+npm run lab -- all --pairs 1000             # Week 3 suites → reports/week3/ (see WEEK3_REPORT.md)
+npm run api                                 # Spring API on :8080
+npm run dev                                 # Next.js on :3000 → open /dev/pitch (needs the API)
 ```
 
-**Verification in the artifact creation environment:** TypeScript typecheck passed; all **7 tests passed**; fixture CLI printed two distinct 11-player teams. The current project **does not simulate a match or have a UI yet**. Those are Week 2 and Week 4 deliverables.
+CLI options: `--seed`, `--blue-squad`/`--red-squad` (`BALANCED|POSSESSION|COUNTER`), `--blue-formation`/`--red-formation` (`4-3-3|4-4-2|4-2-3-1`), `--blue-tactics`/`--red-tactics` as `buildUp,posture,focus,width,regain` (e.g. `DIRECT,HIGH,LEFT,NARROW,COUNTER`), `--blue-policy`/`--red-policy` (`PASSIVE|RANDOM|REACTIVE|COUNTER|STATIC:<tactics>`), `--blue-policy-seed`/`--red-policy-seed`, `--trace N`. Any row of a batch `games.csv` can be replayed exactly with these options.
 
-**Next development task:** Have Claude Code inspect/audit the Week 1 starter, fix any gaps, then implement Week 2 event-based `simulateRound` under the contract.
+The engine's behaviour, calibration snapshot, simplifications and proposed mechanics are recorded in [DECISIONS.md](DECISIONS.md). Week 3 findings and the open defects list are in [reports/week3/WEEK3_REPORT.md](reports/week3/WEEK3_REPORT.md). The match output is **not** validated football realism.
