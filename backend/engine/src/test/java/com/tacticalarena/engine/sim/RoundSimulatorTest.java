@@ -31,7 +31,7 @@ class RoundSimulatorTest {
             "passerPressure", "laneOpenness", "receiverPressure", "completed", "offside", "depthBehindLineMeters",
             "raceMarginMeters", "zone", "carryType", "pressure", "nearestDefenderMeters", "meters", "lostBand",
             "regainBand", "distanceMeters", "lateralMeters", "chanceQuality", "secondsSinceRegain", "outcome", "held",
-            "scoreBlue", "scoreRed", "restart", "energy", "blockers", "outlet", "outOfPlay", "setPiece", "header", "deflected", "parriedOut", "foul");
+            "scoreBlue", "scoreRed", "restart", "energy", "blockers", "outlet", "outOfPlay", "setPiece", "header", "deflected", "parriedOut", "foul", "aerialDuel", "headerWon");
 
     @Test
     void sameInputsGiveIdenticalMatchesAndSeedsMatter() {
@@ -140,6 +140,30 @@ class RoundSimulatorTest {
             }
         }
         assertTrue(goalsSeen > 0, "six matches should produce at least one goal");
+    }
+
+    @Test
+    void playersNeverMoveFasterThanAFootballerCan() {
+        EngineBalanceConfig c = Matches.CONFIG;
+        double maxSpeed = c.movement().speedBaseMps() + c.movement().speedPaceMps();
+        double collect = c.movement().collectSeconds();
+        for (long seed = 1; seed <= 6; seed++) {
+            for (RoundResult r : Matches.fullMatch(seed)) {
+                List<com.tacticalarena.engine.model.ReplayFrame> frames = r.replay();
+                for (int i = 1; i < frames.size(); i++) {
+                    var before = frames.get(i - 1);
+                    var after = frames.get(i);
+                    double allowed = maxSpeed * (after.second() - before.second() + collect) + 1;
+                    for (int p = 0; p < after.players().size(); p++) {
+                        var a = before.players().get(p);
+                        var b = after.players().get(p);
+                        double moved = com.tacticalarena.engine.pitch.Pitch.meters(a.x(), a.y(), b.x(), b.y());
+                        assertTrue(moved <= allowed, b.id() + " moved " + moved + " m by " + after.eventId()
+                                + " (allowed " + allowed + " m)");
+                    }
+                }
+            }
+        }
     }
 
     @Test

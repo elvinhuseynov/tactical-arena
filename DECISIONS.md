@@ -67,15 +67,25 @@
 | D-061 | Hold the line: out of possession outfielders do not drop deeper than 19.4 m unless the ball is within 5.2 m of that depth | PROPOSED | Ball-follow pulled back lines onto the six-yard line with the ball 20 m out; main fix for LOW |
 | D-062 | After-regain retune: COUNTER progress boost ×1.4 (was ×1.8); COUNTER commits full-backs and CM/DM 18.9 m forward (was 12.6 m) | PROPOSED | COUNTER was a free win; its risk now comes from the exposed shape |
 | D-063 | Through balls need ≥ 23 m of space behind the line (was 19 m) | PROPOSED | Stronger receiver-pressure term made free runners too attractive |
+| D-064 | No fabricated movement: restart takers walk to the spot (corner flag, touchline, penalty spot, centre spot) and the restart event fires when it is taken; after a goal both sides walk back into kickoff shape; goal kicks are taken where the keeper stands; players winning or collecting a loose ball move at most 2 s of top speed, beyond that the ball travels to them; a replay keyframe is recorded at every restart. Only the 0'/45' kickoff line-ups are placed | PROPOSED (owner chose "fix all teleports", 2026-10-22) | Replays must show only real movement; corner takers previously jumped ~40 m. Guarded by a no-teleport invariant test (verified to fail on the old engine) |
+| D-065 | Attacking role tendencies: with the ball wide in the final third the far-side winger attacks the far post; the second-nearest CM/AM arrives at the edge of the box | PROPOSED | Striker dependence (Week 3 D6) |
+| D-066 | Defending the striker: outside the own third free centre-backs slide sideways (70%) toward a level attacker within 12 m while holding their line; receiver pressure counts only above 0.15 | PROPOSED | Strikers received ~65 final-third passes per game unchallenged |
+| D-067 | Outlet balls aim at the forward with the best depth + space (400 units per metre of space, up to 10 m) instead of always the most advanced | PROPOSED | A marked striker was always the outlet |
+| D-068 | 4-4-2 wide players are wide midfielders (CM category, support runs) instead of wingers; 4-3-3 stays the exact Week 1 port reference in the golden test | PROPOSED (owner allowed 4-4-2 / 4-2-3-1 anchor tuning, 2026-10-22) | 4-4-2 beat 4-2-3-1 0.579; now ≈ 0.5 |
+| D-069 | Open-play aerial duels: a LONG or SWITCH pass whose receiver has an outfield defender within 3.5 m is a header contest (receiver control vs defending, bias +0.4); a lost duel gives a contested second ball. Evidence `aerialDuel` / `headerWon` | PROPOSED | DIRECT had no counter in the air |
+| D-070 | A striker with an opponent within 3.5 m drifts ≈ 13.6 m sideways away from him, dragging the marker and opening the centre | PROPOSED | Man-marking the striker scored 0.77; now ≈ 0.48 and still cuts the striker's chance quality by ~27% |
+| D-071 | COUNTER bot: changes a setting only when both of the last two rounds agree; scoreline overrides late (chase: DIRECT + COUNTER; protect: SECURE + NARROW); thresholds re-derived per D-039 | PROPOSED | It chased noise against RANDOM |
+| D-072 | Balancing method: coordinate-descent search over documented coefficients, objective = every single-control option vs PASSIVE defaults near 0.5 (LOW, HIGH, DIRECT, SHORT, COUNTER regain, mark striker) + goals ≈ 2.6 + pass completion ≤ 86%, common seeds; squads, formations, matrices, policies and holdout are held out. Resulting balance-0.6.0 values: receiver pressure ×10.5, pass bias 4.1, long-pass −0.5/10 m, hold line 20.5 m, LOW compactness 0.34, COUNTER progress ×1.23 and 25 m commit, shot bias 2.3, offside jitter 2.6 m, aerial radius 3.5 m | PROPOSED | Hand-tuning six coupled numbers did not converge |
+| D-073 | Squad modifiers re-balanced again: POSSESSION pace −2, passing +7, control +6, finishing −2; COUNTER pace +5, passing −3, control −3, finishing +1, stamina +3 | PROPOSED | COUNTER squad had become strongest after the movement fixes |
 
-### D-032 note — exactly how each control acts (balance `balance-0.5.0-unvalidated`)
+### D-032 note — exactly how each control acts (balance `balance-0.6.0-unvalidated`)
 | Control | Movement / positioning effect | Choice-preference effect |
 |---|---|---|
 | Buildup | Runners hold 9.5 / 4.2 / 1.3 m short of the opponent line (SHORT / MIXED / DIRECT) | Preferred pass length 10 / 16 / 28 m |
 | Defensive posture | Out of possession: block shifted −9.4 / 0 / +9.4 m from the D-042 base, compacted ×0.6 / 0.8 / 0.95, follows the ball into the opponent half ×0 / 0.4 / 1.0; ×0.3 of the shift in possession; pressers 1-0 / 2-1 / 2-2 (own half – opponent half), at least 3 in the own third | — |
 | Attacking focus | Off-ball midfielders/wingers shift ±7.5 m laterally, or squeeze toward the centre (×0.75); strikers unaffected | +0.4 utility for receivers in the focus lanes |
 | Defensive width | Out-of-possession lateral spread ×0.65 / 0.8 / 0.95 | — |
-| After regain | For 12 s: COUNTER pushes full-backs and CM/DM 18.9 m forward; SECURE holds the back line ≤ 31 m and CM/DM ≤ 47 m | For 12 s after winning the ball: progress ×1.4 (COUNTER) or safety ×1.8 (SECURE) |
+| After regain | For 12 s: COUNTER pushes full-backs and CM/DM 25 m forward; SECURE holds the back line ≤ 31 m and CM/DM ≤ 47 m | For 12 s after winning the ball: progress ×1.23 (COUNTER) or safety ×1.8 (SECURE) |
 | Mark player | Nearest outfielder shadows the target goal-side and sprints | — |
 | Target defender | Runners drift halfway toward the target's channel | +0.35 utility for passes into his area |
 
@@ -84,8 +94,8 @@ Each effect is checked by a controlled experiment in `TacticalBehaviourTest` (ne
 ### Week 2 simplifications (explicit, per 04 §2)
 - Zone-level spatial model with straight-line movement; no physics, no ball flight time, no aerial duels or headers.
 - Set pieces are approximate (D-059): no cards, injuries, substitutions, aerial ratings (finishing/defending stand in), indirect free kicks or advantage.
-- Kickoff repositioning is instantaneous.
-- A player who recovers a loose ball is moved to the ball.
+- Kickoff line-ups at 0' and 45' are placed (pre-play); every other restart is walked (D-064).
+- A player who recovers a loose ball moves at most 2 s of top speed toward it; the ball covers the rest (D-064).
 - Offside is only judged for through balls; ordinary passes to players clearly beyond the line are simply not chosen.
 - Shots: one probability per attempt; no blocks, deflections or set-piece shots; rebounds go to whoever arrives first.
 - Keepers have no outfield ratings; fixed proxies (pace 50, finishing 20, stamina 70) are in the config.
@@ -94,7 +104,9 @@ Each effect is checked by a controlled experiment in `TacticalBehaviourTest` (ne
 
 ### Calibration snapshots — exploratory, NOT validation
 
-**balance-0.5.0** (current): 900 mirrored matches → 2.50 goals, 24.6 shots, 0.099 chance quality/shot, 88% pass completion, 9.2 corners, 26 fouls, 0.28 penalties; 23.9% of goals from possessions won in the opponent's defensive third, 35.8% from set pieces. See [reports/week3/ITERATION_2_BALANCE_0.5.0.md](reports/week3/ITERATION_2_BALANCE_0.5.0.md).
+**balance-0.6.0** (current): 900 mirrored matches → 2.84 goals, 23.8 shots, 88% pass completion, 8.6 corners, 27.5 fouls, 0.11 penalties, 3.0 offsides; 33.9% of goals from possessions won in the opponent's defensive third, 33.2% from set pieces; strikers take 73.6% of shots. See [reports/week3/ITERATION_3_BALANCE_0.6.0.md](reports/week3/ITERATION_3_BALANCE_0.6.0.md).
+
+**balance-0.5.0** (superseded): 900 mirrored matches → 2.50 goals, 24.6 shots, 0.099 chance quality/shot, 88% pass completion, 9.2 corners, 26 fouls, 0.28 penalties; 23.9% of goals from possessions won in the opponent's defensive third, 35.8% from set pieces. See [reports/week3/ITERATION_2_BALANCE_0.5.0.md](reports/week3/ITERATION_2_BALANCE_0.5.0.md).
 
 **balance-0.4.0** (superseded): mirrored BALANCED 4-3-3 → 2.2 goals, ~25 shots, 83% pass completion, 3.6 offsides per match; 65% of goals come from possessions won in the opponent's defensive third (main open defect). See [reports/week3/ITERATION_1_BALANCE_0.4.0.md](reports/week3/ITERATION_1_BALANCE_0.4.0.md).
 

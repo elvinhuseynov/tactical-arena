@@ -110,10 +110,19 @@ final class Options {
         double openness = sim.laneOpenness(h, r.x, r.y);
         double receiverPressure = sim.pressureOn(r);
         double success = Models.pass(p, h, r, length, ctx.pressure, openness, receiverPressure);
+        double aerialWin = 1;
+        if (kind == Option.Kind.PASS_LONG || kind == Option.Kind.PASS_SWITCH) {
+            Body challenger = Positioning.nearest(sim.team(h.team.opponent()).stream().filter(b -> !b.keeper()).toList(), r.x, r.y);
+            if (challenger != null && Pitch.meters(challenger.x, challenger.y, r.x, r.y) <= p.aerialRadiusMeters()) {
+                aerialWin = Models.sigmoid(p.aerialBias() + sim.config.setPieces().duelSkill()
+                        * (r.ballControl() * r.fitness() - challenger.defending() * challenger.fitness()) / 20.0);
+                success *= aerialWin;
+            }
+        }
         double danger = sim.chanceQualityFor(r, r.relX(), r.relY(), receiverPressure);
         double u = utility(ctx, h.relX(), r.relX(), r.relY(), success, danger, length, true, (h.relX() + r.relX()) / 2);
         if (attacksTargetDefender(ctx, r.x, r.y)) u += sim.config.choice().targetDefender();
-        options.add(new Option(kind, r, r.x, r.y, length, openness, receiverPressure, 0, danger, success, u));
+        options.add(new Option(kind, r, r.x, r.y, length, openness, receiverPressure, 0, danger, success, u, aerialWin));
     }
 
     /** A pass into space behind the line, raced for by the runner and the nearest opponent. */
@@ -174,11 +183,19 @@ final class Options {
     private static void addClearance(Context ctx, List<Option> options) {
         Body h = ctx.h;
         Sim sim = ctx.sim;
+        // Aim at the forward with the best mix of depth and space: a marked striker is a poor outlet (D-067).
         Body outlet = null;
+        double bestScore = Double.NEGATIVE_INFINITY;
         for (Body b : sim.team(h.team)) {
             if (b == h || b.keeper() || b.relX() < h.relX() + 2000) continue;
             if (Pitch.meters(h.x, h.y, b.x, b.y) > sim.config.outlets().outletMaxMeters()) continue;
-            if (outlet == null || b.relX() > outlet.relX()) outlet = b;
+            Body marker = Positioning.nearest(sim.team(h.team.opponent()), b.x, b.y);
+            double space = Math.min(Pitch.meters(b.x, b.y, marker.x, marker.y), 10);
+            double score = b.relX() + sim.config.outlets().spaceValuePerMeter() * space;
+            if (score > bestScore) {
+                bestScore = score;
+                outlet = b;
+            }
         }
         double toX;
         double toY;

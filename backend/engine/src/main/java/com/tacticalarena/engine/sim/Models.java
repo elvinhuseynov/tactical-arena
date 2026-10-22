@@ -33,7 +33,7 @@ final class Models {
                 - p.lengthPer10m() * lengthM / 10
                 - p.laneBlocked() * (1 - laneOpenness)
                 + p.receiverControl() * skill(receiver.ballControl(), receiver.fitness())
-                - p.receiverPressure() * receiverPressure);
+                - p.receiverPressure() * Math.max(0, receiverPressure - p.receiverPressureFree()));
     }
 
     /** @param raceMarginM how many meters ahead of the nearest defender the runner arrives (negative = behind) */

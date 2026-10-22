@@ -88,12 +88,13 @@ public final class HeadlessMatch {
         RoundSummary s = r.publicSummary();
         int total = Math.max(1, s.possessionSeconds().blue() + s.possessionSeconds().red());
         System.out.printf("Round %2d (%2d'-%2d')  score %d:%d  shots %d:%d  on target %d:%d  chance quality %.2f:%.2f"
-                        + "  possession %d%%  passes %d/%d : %d/%d%n",
+                        + "  possession %d%%  passes %d/%d : %d/%d  corners %d:%d  fouls %d:%d%n",
                 s.roundIndex() + 1, s.fromSecond() / 60, s.toSecond() / 60,
                 r.nextState().score().blue(), r.nextState().score().red(), s.shots().blue(), s.shots().red(),
                 s.shotsOnTarget().blue(), s.shotsOnTarget().red(), s.chanceQuality().blue(), s.chanceQuality().red(),
                 100 * s.possessionSeconds().blue() / total, s.passesCompleted().blue(), s.passesAttempted().blue(),
-                s.passesCompleted().red(), s.passesAttempted().red());
+                s.passesCompleted().red(), s.passesAttempted().red(), s.corners().blue(), s.corners().red(),
+                s.foulsCommitted().blue(), s.foulsCommitted().red());
         for (RoundSummary.KeyEvent k : s.keyEvents()) {
             if (k.type().name().equals("GOAL") || k.type().name().equals("SAVE")) {
                 System.out.printf("    %s %5s %-5s %-22s %s%n", minute(k.second()), k.type(), k.teamId(), k.actorId(),

@@ -34,11 +34,30 @@ final class Positioning {
     }
 
     static void assignTargets(Sim sim) {
-        if (sim.setPieceSetup != null) {
+        if (sim.kickoffSetup != null) {
+            for (Body b : sim.bodies) {
+                double[] anchor = kickoffAnchor(sim, b, sim.kickoffSetup);
+                b.targetX = anchor[0];
+                b.targetY = anchor[1];
+                b.sprinting = false;
+            }
+        } else if (sim.setPieceSetup != null) {
             assignSetPiece(sim, sim.setPieceSetup);
-            return;
+        } else {
+            for (TeamId team : TeamId.values()) assignTeam(sim, team);
         }
-        for (TeamId team : TeamId.values()) assignTeam(sim, team);
+        Body taker = sim.restartTaker;
+        if (taker != null) {
+            taker.targetX = sim.restartSpotX;
+            taker.targetY = sim.restartSpotY;
+        }
+    }
+
+    /** Kickoff shape: formation anchors kept in the own half (kicking side may stand closer to the centre). */
+    static double[] kickoffAnchor(Sim sim, Body b, TeamId kicking) {
+        FormationSlot s = Formations.slots(sim.orders.get(b.team).formation()).get(b.base.slot());
+        double maxX = b.team == kicking ? 4700 : 4100;
+        return new double[]{Pitch.rel(b.team, Math.min(s.x(), maxX)), Pitch.rel(b.team, s.y())};
     }
 
     /** Corner or crossed free kick: attackers walk into the box, two stay back; defenders fill their own box. */
@@ -113,6 +132,20 @@ final class Positioning {
         Body lateRunner = !inPossession || ballRx < 7400 ? null : nearest(sim.team(team).stream()
                 .filter(b -> b != sim.holder && (b.position() == Position.CM || b.position() == Position.AM)).toList(),
                 sim.ballX, sim.ballY);
+        boolean wideFinalThird = inPossession && ballRx >= 7400 && Math.abs(ballRy - 5000) > 1500;
+        double farSign = ballRy < 5000 ? 1 : -1;
+        Body farPostRunner = null;
+        Body edgeArrival = null;
+        if (wideFinalThird) {
+            for (Body b : sim.team(team)) {
+                if (b == sim.holder || b.position() != Position.W) continue;
+                if (farPostRunner == null || farSign * b.relY() > farSign * farPostRunner.relY()) farPostRunner = b;
+            }
+        }
+        if (lateRunner != null) {
+            edgeArrival = nearest(sim.team(team).stream().filter(b -> b != sim.holder && b != lateRunner
+                    && (b.position() == Position.CM || b.position() == Position.AM)).toList(), sim.ballX, sim.ballY);
+        }
         Body targetDefender = orders.targetedOrder() instanceof TargetedOrder.TargetDefender td
                 ? sim.body(td.targetOpponentPlayerId()) : null;
 
@@ -136,6 +169,11 @@ final class Positioning {
                     Position pos = b.position();
                     if (pos == Position.ST) {
                         ry = 5000 + (ry - 5000) * (1 - m.strikerCentralPull());
+                        Body marker = nearest(sim.team(team.opponent()).stream().filter(o -> !o.keeper()).toList(), b.x, b.y);
+                        if (Pitch.meters(marker.x, marker.y, b.x, b.y) <= m.markedDriftMeters()) {
+                            double away = Pitch.rel(team, b.y) >= Pitch.rel(team, marker.y) ? 1 : -1;
+                            ry += away * m.markedDriftUnits();
+                        }
                     } else if (!pos.isDefender()) {
                         ry = applyFocus(m, tactics.attackFocus(), ry);
                     }
@@ -160,6 +198,13 @@ final class Positioning {
                     if (pos.isRunner()) {
                         rx = line + runnerOffset;
                         if (targetDefender != null) ry += 0.5 * (Pitch.rel(team, targetDefender.y) - ry);
+                    }
+                    if (b == farPostRunner) {
+                        rx = Math.max(rx, m.farPostRelX());
+                        ry = 5000 + farSign * m.farPostOffsetY();
+                    } else if (b == edgeArrival) {
+                        rx = m.edgeArrivalRelX();
+                        ry = 5000 + (slot.y() - 5000) * 0.3;
                     }
                     rx = Math.min(rx, Math.max(line - 50, ballRx));
                 } else {
@@ -230,7 +275,10 @@ final class Positioning {
             // Outside the own third the back line holds its line: only attackers in front of a zone are engaged.
             Body a = nearest(attackers.stream().filter(x -> ownThird
                     || Pitch.rel(team, x.x) > Pitch.rel(team, d.targetX) + 200).toList(), d.targetX, d.targetY);
-            if (a == null || Pitch.meters(a.x, a.y, d.targetX, d.targetY) > radius) continue;
+            if (a == null || Pitch.meters(a.x, a.y, d.targetX, d.targetY) > radius) {
+                if (!ownThird && d.position() == Position.CB) trackAlongLine(team, d, attackers, p);
+                continue;
+            }
             attackers.remove(a);
             double zoneX = d.targetX;
             double zoneY = d.targetY;
@@ -239,6 +287,16 @@ final class Positioning {
             d.targetY = zoneY + (d.targetY - zoneY) * pull;
             d.sprinting = ownThird;
         }
+    }
+
+    /** A centre-back stays on his line but slides sideways toward a level attacker nearby (D-066). */
+    private static void trackAlongLine(TeamId team, Body d, List<Body> attackers, EngineBalanceConfig.Pressing p) {
+        double lineRelX = Pitch.rel(team, d.targetX);
+        Body level = nearest(attackers.stream().filter(x -> Math.abs(Pitch.rel(team, x.x) - lineRelX) <= 800).toList(),
+                d.targetX, d.targetY);
+        if (level == null || Pitch.meters(level.x, level.y, d.targetX, d.targetY) > p.lineTrackMeters()) return;
+        attackers.remove(level);
+        d.targetY += (level.y - d.targetY) * p.lineTrackPull();
     }
 
     private static void goalSideOf(TeamId team, Body defender, Body attacker) {
@@ -269,7 +327,9 @@ final class Positioning {
         EngineBalanceConfig.Movement m = sim.config.movement();
         for (Body b : sim.bodies) {
             double meters = 0;
-            if (b != sim.holder) {
+            boolean mayMove = sim.restartTaker != null && sim.onlyTakerMoves ? b == sim.restartTaker
+                    : b != sim.holder || b == sim.restartTaker;
+            if (mayMove) {
                 double distance = Pitch.meters(b.x, b.y, b.targetX, b.targetY);
                 // Only players caught ahead of the ball react late; those already goal-side recover at once (D-058).
                 boolean caughtAhead = b.team == justLostBall && Pitch.rel(b.team, b.x) > Pitch.rel(b.team, sim.ballX);

@@ -22,6 +22,11 @@ public record PolicyContext(TeamId team, PublicMatchView view, ManagerOrders own
         return team.opponent();
     }
 
+    /** The same view, but with only the observation from {@code roundsAgo} rounds back (0 = the latest). */
+    public PolicyContext singleRound(int roundsAgo) {
+        return new PolicyContext(team, view, ownOrders, List.of(history.get(history.size() - 1 - roundsAgo)));
+    }
+
     /** The most recent {@code rounds} observations (fewer early in the match). */
     public List<RoundObservation> recent(int rounds) {
         return history.subList(Math.max(0, history.size() - rounds), history.size());

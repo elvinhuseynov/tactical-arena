@@ -61,9 +61,10 @@ public final class Formations {
                     slot(Position.CM, Lane.RIGHT_HALF, Band.BUILDUP),
                     slot(Position.W, Lane.LEFT_WIDE, Band.ATTACKING), slot(Position.ST, Lane.CENTER, Band.FINAL_THIRD),
                     slot(Position.W, Lane.RIGHT_WIDE, Band.ATTACKING)),
+            // 4-4-2 wide players are wide midfielders, not wingers (D-068): they support rather than run the line.
             FormationId.F_4_4_2, formation(
-                    slot(Position.W, Lane.LEFT_WIDE, Band.BUILDUP), slot(Position.CM, Lane.LEFT_HALF, Band.BUILDUP),
-                    slot(Position.CM, Lane.RIGHT_HALF, Band.BUILDUP), slot(Position.W, Lane.RIGHT_WIDE, Band.BUILDUP),
+                    slot(Position.CM, Lane.LEFT_WIDE, Band.BUILDUP), slot(Position.CM, Lane.LEFT_HALF, Band.BUILDUP),
+                    slot(Position.CM, Lane.RIGHT_HALF, Band.BUILDUP), slot(Position.CM, Lane.RIGHT_WIDE, Band.BUILDUP),
                     slot(Position.ST, Lane.LEFT_HALF, Band.FINAL_THIRD), slot(Position.ST, Lane.RIGHT_HALF, Band.FINAL_THIRD)),
             FormationId.F_4_2_3_1, formation(
                     slot(Position.DM, Lane.LEFT_HALF, Band.BUILDUP), slot(Position.DM, Lane.RIGHT_HALF, Band.BUILDUP),

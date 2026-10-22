@@ -59,8 +59,9 @@ public final class Lab {
         for (String suite : which.equals("all") ? SUITES : List.of(which)) {
             long start = System.nanoTime();
             long seed = suite.equals("policies-holdout") ? HOLDOUT_SEED : baseSeed;
-            String header = String.format(Locale.ROOT, "engine `%s`, balance `%s`, config hash `%s`, %d pairs per matchup, base seed %d.",
-                    Squads.ENGINE_VERSION, config.version(), config.hash().substring(0, 16), pairs, seed);
+            String sample = suite.equals("realism") ? pairs + " matches per squad" : pairs + " pairs per matchup";
+            String header = String.format(Locale.ROOT, "engine `%s`, balance `%s`, config hash `%s`, %s, base seed %d.",
+                    Squads.ENGINE_VERSION, config.version(), config.hash().substring(0, 16), sample, seed);
             if (suite.equals("sweep")) runSweep(out.resolve(suite), header, pairs, seed, config);
             else if (suite.equals("matrix")) PayoffMatrix.run(out.resolve(suite), suite, PayoffMatrix.plans(), header, pairs, seed, config);
             else if (suite.equals("realism")) Realism.run(out.resolve(suite), header, pairs, seed, config);

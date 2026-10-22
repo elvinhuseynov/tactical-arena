@@ -55,6 +55,13 @@ public record EngineBalanceConfig(
      *                           (LOW / MID / HIGH): only pressing teams push the whole block up
      * @param holdLineDepth      out of possession, outfielders hold at least this far from goal (≈ penalty spot) ...
      * @param holdLineBallGap    ... unless the ball is within this distance of that depth, then they drop with it
+     * @param collectSeconds     how far (in seconds of top speed) a player may move to win or collect a loose ball
+     *                           within an action; beyond that the ball travels to meet him (D-064)
+     * @param farPostRelX        with the ball wide in the final third, the far-side winger attacks the far post at this
+     *                           depth and {@code farPostOffsetY} from the centre (D-065)
+     * @param edgeArrivalRelX    ... and the second-nearest CM/AM arrives centrally at this depth (edge of the box)
+     * @param markedDriftMeters  a striker with an opponent this close drifts {@code markedDriftUnits} sideways, away
+     *                           from him, dragging the marker and opening the centre for runners (D-070)
      */
     public record Movement(int postureShiftLow, int postureShiftHigh, double ballFollowX, double ballSideShiftY,
                            double widthNarrow, double widthBalanced, double widthWide, int focusShiftY,
@@ -66,18 +73,22 @@ public record EngineBalanceConfig(
                            double compactLow, double compactMid, double compactHigh, double transitionDelaySeconds,
                            int counterCommitUnits, int restDefenceMaxX, int restMidfieldMaxX, int outletMinX,
                            int lateRunMaxX, double forwardFollowLow, double forwardFollowMid, double forwardFollowHigh,
-                           int holdLineDepth, int holdLineBallGap) {
+                           int holdLineDepth, int holdLineBallGap, double collectSeconds, int farPostRelX,
+                           int farPostOffsetY, int edgeArrivalRelX, double markedDriftMeters, int markedDriftUnits) {
     }
 
     /**
      * Number of players who close down the ball, by posture, depending on which half the ball is in. With the ball
      * inside {@code ownThirdDepth} of their own goal at least {@code ownThirdPressers} engage it, and other
      * outfielders mark goal-side of any attacker within {@code ownThirdMarkingMeters}. Elsewhere, free defenders shift
-     * {@code zonalMarkPull} of the way toward goal-side of the nearest attacker within {@code zonalMarkMeters}.
+     * {@code zonalMarkPull} of the way toward goal-side of the nearest attacker within {@code zonalMarkMeters}; free
+     * centre-backs track a level attacker within {@code lineTrackMeters} sideways ({@code lineTrackPull}) while
+     * holding their line (D-066).
      */
     public record Pressing(int lowOwnHalf, int lowOppHalf, int midOwnHalf, int midOppHalf, int highOwnHalf,
                            int highOppHalf, double radiusMeters, int ownThirdDepth, int ownThirdPressers,
-                           double ownThirdMarkingMeters, double zonalMarkMeters, double zonalMarkPull) {
+                           double ownThirdMarkingMeters, double zonalMarkMeters, double zonalMarkPull,
+                           double lineTrackMeters, double lineTrackPull) {
     }
 
     /**
@@ -95,13 +106,18 @@ public record EngineBalanceConfig(
     /**
      * Pass completion: logistic over skill, pressure, length, lane blocking, receiver control and pressure.
      * Loose and contested balls go to whoever arrives first, softened by {@code contestPerSecond}.
-     * Through balls are only an option when at least {@code throughMinSpace} units lie behind the line.
+     * Through balls are only an option when at least {@code throughMinSpace} units lie behind the line. Receiver
+     * pressure counts only above {@code receiverPressureFree} (about one tight marker), so density, not a single
+     * marker, makes entries fail (D-066). A LONG or SWITCH pass whose receiver has a defender within
+     * {@code aerialRadiusMeters} is an aerial duel: logistic({@code aerialBias} + SetPieces.duelSkill × (receiver
+     * control − defender defending) / 20); a lost duel leaves a contested second ball (D-069).
      */
     public record Passing(double maxMeters, double bias, double skill, double pressure, double lengthPer10m,
                           double laneBlocked, double laneOpenMeters, double receiverControl,
                           double receiverPressure, double longMinMeters, int progressiveMinDx, int switchMinDy,
                           double throughDepthShare, int throughDepthMax, double throughRace,
-                          double interceptReachMeters, double contestPerSecond, int throughMinSpace) {
+                          double interceptReachMeters, double contestPerSecond, int throughMinSpace,
+                          double receiverPressureFree, double aerialRadiusMeters, double aerialBias) {
     }
 
     public record Carrying(int advanceUnits, int retainUnits, double bias, double control, double paceEdge,
@@ -141,12 +157,13 @@ public record EngineBalanceConfig(
     }
 
     /**
-     * Ways out of pressure (D-052): long clearances aim at the most advanced forward within {@code outletMaxMeters},
+     * Ways out of pressure (D-052): long clearances aim at a forward within {@code outletMaxMeters}, chosen by depth plus
+     * {@code spaceValuePerMeter} units per metre of space from his nearest opponent (up to 10 m, D-067),
      * whose duel adds {@code duelSkill} × (ball control − marker's defending)/20; clearing into touch succeeds with
      * logistic({@code touchBias} − {@code touchPressure} × pressure) and gives the opponent a throw-in.
      */
     public record Outlets(double outletMaxMeters, double duelSkill, double touchBias, double touchPressure,
-                          double touchUtility) {
+                          double touchUtility, double spaceValuePerMeter) {
     }
 
     /** Goalkeepers have no outfield ratings; these stand in when a keeper must run, shoot or pace. */
@@ -159,30 +176,31 @@ public record EngineBalanceConfig(
      * {@code duelSkill} × rating gap / 20); a won duel is a header (chance quality − {@code headerPenalty} logit,
      * assuming {@code boxPressure} and {@code boxBlockers}). A share of tackles are fouls: free kick, or a penalty
      * inside the area (defenders foul {@code boxFoulFactor} as often there). Central free kicks within range may be shot
-     * over a wall ({@code wallPenalty} logit).
+     * over a wall ({@code wallPenalty} logit). Duellists move at most {@code Movement.collectSeconds} toward the ball;
+     * each metre the attacker arrives later than the defender costs {@code arrivalGapPerMeter} logit.
      */
     public record SetPieces(double cornerFromBlockedMiss, double cornerFromParry, int cornerSeconds,
                             double deliveryBias, double duelSkill, double headerPenalty, double boxPressure,
                             int boxBlockers, double foulShare, int freeKickSeconds, int freeKickMinRelX,
                             int freeKickMaxLateral, double directFreeKickShare, double wallPenalty,
-                            double penaltyBias, int penaltySeconds, double boxFoulFactor) {
+                            double penaltyBias, int penaltySeconds, double boxFoulFactor, double arrivalGapPerMeter) {
     }
 
     public static EngineBalanceConfig defaults() {
         return new EngineBalanceConfig(
-                "balance-0.5.0-unvalidated",
-                new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.6, 0.8, 0.95, 2.0, 1800, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0, 1850, 500),
-                new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6),
-                new Choice(0.55, 0.5, 1.6, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.4, 0.8, -1.65, 8.0, 0.35, -1.0, 3.0, 3500),
-                new Passing(50, 4.4, 0.6, 0.6, 0.55, 0.9, 4.0, 0.3, 6.0, 30, 800, 4000, 0.6, 1500, 0.08, 7.0, 0.8, 2200),
+                "balance-0.6.0-unvalidated",
+                new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.34, 0.8, 0.95, 2.0, 2400, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0, 2050, 500, 2.0, 9200, 1200, 7900, 3.5, 2000),
+                new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6, 12.0, 0.7),
+                new Choice(0.55, 0.5, 1.6, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.23, 0.8, -1.65, 8.0, 0.35, -1.0, 3.0, 3500),
+                new Passing(50, 4.1, 0.6, 0.6, 0.5, 0.9, 4.0, 0.3, 10.5, 30, 800, 4000, 0.6, 1500, 0.08, 7.0, 0.8, 2200, 0.15, 3.5, 0.4),
                 new Carrying(900, -400, 0.6, 0.5, 0.4, 1.1),
-                new Shooting(30, 7000, 1.95, 0.15, 0.5, 0.4, 0.35, 0.3, 0.4, 0.8, 0.4, 2.0, 0.4),
+                new Shooting(30, 7000, 2.3, 0.15, 0.5, 0.4, 0.35, 0.3, 0.4, 0.8, 0.4, 2.0, 0.4),
                 new Stamina(0.45, 0.22, 2.0, 1.3, 0.6, 0.3, 0.6, 0.25, 4000),
-                new Offside(100, 200, 100),
+                new Offside(100, 260, 100),
                 new Timing(3, 4, 5, 5, 5, 4, 4, 3, 3, 60, 25, 7, 15, 12),
                 new KeeperProxies(50, 20, 70),
-                new Outlets(60, 0.4, 2.0, 0.5, -0.3),
-                new SetPieces(0.6, 0.5, 25, -1.0, 0.4, 0.8, 1.5, 2, 0.2, 15, 7300, 2500, 0.5, 1.5, 1.0, 40, 0.25));
+                new Outlets(60, 0.4, 2.0, 0.5, -0.3, 400),
+                new SetPieces(0.6, 0.5, 25, -1.0, 0.4, 0.8, 1.5, 2, 0.2, 15, 7300, 2500, 0.5, 1.5, 1.0, 40, 0.25, 0.3));
     }
 
     /** SHA-256 over the canonical record rendering; attached to every round audit (spec §1.8). */

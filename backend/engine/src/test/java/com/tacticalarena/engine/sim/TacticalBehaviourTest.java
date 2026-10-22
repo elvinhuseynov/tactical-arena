@@ -171,30 +171,27 @@ class TacticalBehaviourTest {
     }
 
     @Test
-    void markingKeepsADefenderCloseToTheTarget() {
+    void markingTheStrikerCutsTheChancesHeCreates() {
+        // The marked striker drifts to drag his marker (D-070): he still receives, but in worse places, so the
+        // measure is the chance quality of his own shots.
         Function<MatchState, String> redStriker = s -> s.players().stream()
                 .filter(p -> p.teamId() == TeamId.RED && p.position() == Position.ST).findFirst().orElseThrow().id();
-        Function<List<RoundResult>, Double> gap = rounds -> {
+        Function<List<RoundResult>, Double> received = rounds -> {
             String target = redStriker.apply(rounds.get(0).nextState());
-            Set<String> blue = ids(rounds, TeamId.BLUE);
-            double sum = 0;
-            int n = 0;
-            for (RoundResult r : rounds) {
-                for (ReplayFrame f : r.replay()) {
-                    Map<String, ReplayFrame.PlayerPosition> at = new HashMap<>();
-                    f.players().forEach(p -> at.put(p.id(), p));
-                    ReplayFrame.PlayerPosition t = at.get(target);
-                    sum += blue.stream().map(at::get).mapToDouble(p -> Pitch.meters(p.x(), p.y(), t.x(), t.y()))
-                            .min().orElseThrow();
-                    n++;
-                }
-            }
-            return sum / n;
+            return events(rounds, TeamId.RED, EventType.SHOT).stream()
+                    .filter(e -> target.equals(e.actorId())).mapToDouble(e -> num(e, "chanceQuality")).sum();
         };
-        double free = average(s -> runWithOrders(s, TeamId.BLUE, (MatchState st) -> st.activeOrders().blue()), gap);
-        double marked = average(s -> runWithOrders(s, TeamId.BLUE, (MatchState st) -> new ManagerOrders(
-                st.activeOrders().blue().formation(), st.activeOrders().blue().tactics(),
-                new TargetedOrder.MarkPlayer(redStriker.apply(st)))), gap);
-        assertTrue(marked < free - 1, "marked gap " + marked + "m vs free " + free + "m");
+        // A striker's shots are rare events, so measure over full matches.
+        double free = 0;
+        double marked = 0;
+        for (long seed = 1; seed <= 24; seed++) {
+            MatchState start = Matches.mirroredFixture(seed);
+            ManagerOrders blue = start.activeOrders().blue();
+            free += received.apply(Matches.play(start, Map.of(), MatchState.ROUNDS));
+            marked += received.apply(Matches.play(start, Map.of(TeamId.BLUE, new ManagerOrders(blue.formation(),
+                    blue.tactics(), new TargetedOrder.MarkPlayer(redStriker.apply(start)))), MatchState.ROUNDS));
+        }
+        assertTrue(marked < free * 0.9, "marked striker chance quality " + marked + " vs free " + free);
     }
+
 }

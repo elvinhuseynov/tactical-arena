@@ -21,7 +21,7 @@ import java.util.Map;
 
 /** Three fixed fictional squads (D-010). Relative squad strength has NOT been validated. */
 public final class Squads {
-    public static final String ENGINE_VERSION = "0.5.0-zone-v0";
+    public static final String ENGINE_VERSION = "0.6.0-zone-v0";
 
     private static final Map<Archetype, List<String>> NAMES = new EnumMap<>(Map.of(
             Archetype.BALANCED, List.of("N. Grant", "A. Keller", "S. Mendes", "D. Fischer", "M. Duarte", "I. Rahman",
@@ -48,8 +48,8 @@ public final class Squads {
     /** Additive modifiers: pace, passing, ballControl, finishing, defending, stamina. */
     private static final Map<Archetype, OutfieldAttributes> MODIFIERS = new EnumMap<>(Map.of(
             Archetype.BALANCED, new OutfieldAttributes(0, 0, 0, 0, 0, 0),
-            Archetype.POSSESSION, new OutfieldAttributes(-4, 5, 5, -3, -2, 0),
-            Archetype.COUNTER, new OutfieldAttributes(8, -2, -1, 2, 3, 4)));
+            Archetype.POSSESSION, new OutfieldAttributes(-2, 7, 6, -2, 0, 0),
+            Archetype.COUNTER, new OutfieldAttributes(5, -3, -3, 1, 0, 3)));
 
     private Squads() {
     }

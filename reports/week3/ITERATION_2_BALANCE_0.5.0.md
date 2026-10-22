@@ -1,6 +1,6 @@
 # Week 3, iteration 2: `balance-0.5.0`
 
-**Status:** awaiting project-owner review. **Engine** `0.5.0-zone-v0`, **balance** `balance-0.5.0-unvalidated`. Date 2026-10-22.
+**Status:** superseded by [ITERATION_3_BALANCE_0.6.0.md](ITERATION_3_BALANCE_0.6.0.md). Note: the claim below that set-piece players walk without teleporting was wrong; corner takers, throw-in takers and duellists jumped (fixed in 0.6.0, D-064). **Engine** `0.5.0-zone-v0`, **balance** `balance-0.5.0-unvalidated`. Date 2026-10-22.
 **Scope (owner decision):** fix turnover lethality and add set pieces. Same method as before: paired side-swapped seeds, 1000 pairs per matchup, 200 per matrix cell. Results are in `reports/week3/balance-0.5.0/`.
 
 ## Bottom line

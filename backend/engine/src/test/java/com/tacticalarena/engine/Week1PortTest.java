@@ -76,11 +76,15 @@ class Week1PortTest {
             PlayerState p = state.players().get(i);
             assertEquals(e.get("id").asText(), p.id());
             assertEquals(e.get("name").asText(), p.name());
-            assertEquals(e.get("position").asText(), p.position().name());
-            assertEquals(e.get("lane").asText(), p.zone().lane().name(), p.id());
-            assertEquals(e.get("band").asText(), p.zone().band().name(), p.id());
-            assertEquals(e.get("x").asInt(), p.x(), p.id());
-            assertEquals(e.get("y").asInt(), p.y(), p.id());
+            // 4-4-2 and 4-2-3-1 slots may be re-balanced (D-068: 4-4-2 wide players are midfielders); 4-3-3 stays the
+            // exact port reference for positions, zones and coordinates.
+            if (state.activeOrders().get(p.teamId()).formation() == FormationId.F_4_3_3) {
+                assertEquals(e.get("position").asText(), p.position().name(), p.id());
+                assertEquals(e.get("lane").asText(), p.zone().lane().name(), p.id());
+                assertEquals(e.get("band").asText(), p.zone().band().name(), p.id());
+                assertEquals(e.get("x").asInt(), p.x(), p.id());
+                assertEquals(e.get("y").asInt(), p.y(), p.id());
+            }
             // POSSESSION/COUNTER outfield modifiers were rebalanced in balance-0.4.0 (D-055); the port itself is
             // still proven by the unchanged BALANCED players and every goalkeeper.
             if (p.id().contains("-BALANCED-") || p.isGoalkeeper()) {

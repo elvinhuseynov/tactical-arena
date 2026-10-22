@@ -14,7 +14,6 @@ import com.tacticalarena.engine.model.PrivateAudit;
 import com.tacticalarena.engine.model.ReplayFrame;
 import com.tacticalarena.engine.model.RoundSummary;
 import com.tacticalarena.engine.model.TeamId;
-import com.tacticalarena.engine.pitch.FormationSlot;
 import com.tacticalarena.engine.pitch.Formations;
 import com.tacticalarena.engine.pitch.Pitch;
 import com.tacticalarena.engine.rng.Rng;
@@ -62,6 +61,14 @@ final class Sim {
 
     /** Attacking team while a corner or crossed free kick is being set up (players walk into the box); else null. */
     TeamId setPieceSetup;
+    /** Team kicking off while both sides walk back into kickoff shape after a goal; else null. */
+    TeamId kickoffSetup;
+    /** Restart taker walking to the spot where the ball waits (corner flag, touchline, penalty or centre spot). */
+    Body restartTaker;
+    double restartSpotX;
+    double restartSpotY;
+    /** During a penalty only the taker walks; everyone else holds position. */
+    boolean onlyTakerMoves;
     private TeamId cornerTeam;
     private String setPieceKind;
     private boolean setPieceHeader;
@@ -251,8 +258,18 @@ final class Sim {
         for (TeamId team : TeamId.values()) {
             if (Pitch.rel(team, stepBallX) > Pitch.SIZE / 2.0) stats.opponentHalf[team.ordinal()] += dt;
         }
+        moveFor(dt, possession != stepTeam ? stepTeam : null);
+    }
+
+    /** Ball out of play while players walk into restart positions; no possession time is credited. */
+    private void walk(int seconds) {
+        int dt = Math.min(seconds, endSecond - t);
+        if (dt > 0) moveFor(dt, null);
+    }
+
+    private void moveFor(int dt, TeamId justLostBall) {
         Positioning.assignTargets(this);
-        Positioning.move(this, dt, possession != stepTeam ? stepTeam : null);
+        Positioning.move(this, dt, justLostBall);
         t += dt;
         for (Body b : bodies) {
             if (!b.tiringReported && b.energy < config.stamina().tiringThreshold()) {
@@ -316,19 +333,26 @@ final class Sim {
                 return Restart.OFFSIDE;
             }
         }
+        boolean contested = o.aerialWin() < 1;
+        if (contested) e.put("aerialDuel", true);
         if (roll < o.success()) {
             e.put("completed", true);
             emit(EventType.PASS, h.team, h, r, point(h.x, h.y), point(o.toX(), o.toY()), null, e);
             stats.passesCompleted[team]++;
-            if (o.kind() == Option.Kind.THROUGH_BALL) {
-                r.x = o.toX();
-                r.y = o.toY();
-            }
-            giveBall(r, r.x, r.y);
+            if (o.kind() == Option.Kind.THROUGH_BALL) collect(r, o.toX(), o.toY());
+            else giveBall(r, r.x, r.y);
             return Restart.NONE;
         }
         e.put("completed", false);
+        // A failed contested pass was either inaccurate or arrived and lost the header; split by their probabilities.
+        double accuracy = o.success() / o.aerialWin();
+        boolean lostHeader = contested && rng.next() < accuracy * (1 - o.aerialWin()) / (1 - o.success());
+        if (contested) e.put("headerWon", false);
         String passId = emit(EventType.PASS, h.team, h, r, point(h.x, h.y), point(o.toX(), o.toY()), null, e);
+        if (lostHeader) {
+            looseBall(h.team.opponent(), r.x, r.y, passId);
+            return Restart.NONE;
+        }
         Body interceptor = null;
         double closest = Double.MAX_VALUE;
         for (Body d : team(h.team.opponent())) {
@@ -358,7 +382,7 @@ final class Sim {
         if (won) {
             stats.passesCompleted[h.team.ordinal()]++;
             Body r = o.receiver() != null ? o.receiver() : fastestTo(h.team, o.toX(), o.toY());
-            giveBall(r, o.toX(), o.toY());
+            collect(r, o.toX(), o.toY());
         } else {
             changePossession(EventType.TURNOVER, fastestTo(h.team.opponent(), o.toX(), o.toY()), o.toX(), o.toY(), passId);
         }
@@ -377,7 +401,7 @@ final class Sim {
             return Restart.NONE;
         }
         Body taker = Positioning.nearest(team(h.team.opponent()).stream().filter(b -> !b.keeper()).toList(), o.toX(), o.toY());
-        giveBall(taker, o.toX(), Pitch.clamp(o.toY(), 50, Pitch.SIZE - 50));
+        placeRestartBall(taker, o.toX(), Pitch.clamp(o.toY(), 50, Pitch.SIZE - 50));
         return Restart.THROW_IN;
     }
 
@@ -497,7 +521,7 @@ final class Sim {
     private void looseBall(TeamId lastTouch, double x, double y, String causeId) {
         boolean kept = rng.next() < contestWinProbability(lastTouch, x, y);
         if (kept) {
-            giveBall(fastestTo(lastTouch, x, y), x, y);
+            collect(fastestTo(lastTouch, x, y), x, y);
         } else {
             changePossession(EventType.TURNOVER, fastestTo(lastTouch.opponent(), x, y), x, y, causeId);
         }
@@ -510,12 +534,45 @@ final class Sim {
         e.put("lostBand", lostBand.name());
         e.put("regainBand", Pitch.bandOf(Pitch.rel(winner.team, x)).name());
         Point from = point(winner.x, winner.y);
-        winner.x = x;
-        winner.y = y;
-        emit(type, winner.team, winner, null, from, point(x, y), causeId, e);
+        collect(winner, x, y);
+        emit(type, winner.team, winner, null, from, point(winner.x, winner.y), causeId, e);
         stats.lostByBand[loser.ordinal()] = stats.lostByBand[loser.ordinal()].plus(lostBand);
         lastRegain[winner.team.ordinal()] = t;
-        giveBall(winner, x, y);
+    }
+
+    /**
+     * {@code b} moves toward the ball by at most {@code collectSeconds} of top speed; if that is not enough the ball
+     * travels the rest of the way to meet him. Players never jump (D-064).
+     */
+    private void collect(Body b, double x, double y) {
+        double distance = Pitch.meters(b.x, b.y, x, y);
+        double reach = b.topSpeed() * config.movement().collectSeconds();
+        double f = distance <= reach || distance == 0 ? 1 : reach / distance;
+        b.x += (x - b.x) * f;
+        b.y += (y - b.y) * f;
+        Stamina.drain(config.stamina(), b, 0, Math.min(distance, reach));
+        giveBall(b, b.x, b.y);
+    }
+
+    /** The ball waits at (x, y) for {@code taker}, who walks there before the restart is taken. */
+    private void placeRestartBall(Body taker, double x, double y) {
+        holder = taker;
+        possession = taker.team;
+        ballX = Pitch.clamp(x, 0, Pitch.SIZE);
+        ballY = Pitch.clamp(y, 0, Pitch.SIZE);
+        restartTaker = taker;
+        restartSpotX = ballX;
+        restartSpotY = ballY;
+    }
+
+    /** Walks for at least {@code seconds}, then until the taker reaches the ball (or the round ends). */
+    private void walkUntilTaken(int seconds) {
+        walk(seconds);
+        while (t < endSecond && Pitch.meters(restartTaker.x, restartTaker.y, restartSpotX, restartSpotY) > 0.5) walk(2);
+        Body taker = restartTaker;
+        restartTaker = null;
+        onlyTakerMoves = false;
+        giveBall(taker, taker.x, taker.y);
     }
 
     private void giveBall(Body b, double x, double y) {
@@ -532,22 +589,18 @@ final class Sim {
         switch (restart) {
             case NONE -> {
             }
-            case GOAL -> {
-                TeamId conceded = possession.opponent();
-                pause(tm.goalRestart());
-                kickoff(conceded);
-            }
+            case GOAL -> kickoffAfterGoal(possession.opponent());
             case GOAL_KICK -> {
                 TeamId defending = possession.opponent();
                 Body keeper = keeper(defending);
-                giveBall(keeper, Pitch.rel(defending, Formations.GOALKEEPER_X), Pitch.rel(defending, 5000));
+                giveBall(keeper, keeper.x, keeper.y);
                 restartEvent("GOAL_KICK", keeper);
                 advance(tm.goalKick(), defending, ballX);
             }
             case KEEPER_HOLD -> advance(tm.keeperHold(), possession, ballX);
             case THROW_IN -> {
+                walkUntilTaken(tm.throwIn());
                 restartEvent("THROW_IN", holder);
-                advance(tm.throwIn(), possession, ballX);
             }
             case OFFSIDE -> {
                 restartEvent("OFFSIDE_FREE_KICK", holder);
@@ -579,11 +632,11 @@ final class Sim {
         double flagY = Pitch.rel(attack, Pitch.rel(attack, ballY) < 5000 ? 50 : Pitch.SIZE - 50);
         double flagX = Pitch.rel(attack, Pitch.SIZE - 50);
         Body taker = Positioning.nearest(team(attack).stream().filter(b -> !b.keeper()).toList(), flagX, flagY);
-        giveBall(taker, flagX, flagY);
-        restartEvent("CORNER", taker);
+        placeRestartBall(taker, flagX, flagY);
         setPieceSetup = attack;
-        advance(config.setPieces().cornerSeconds(), attack, ballX);
+        walkUntilTaken(config.setPieces().cornerSeconds());
         setPieceSetup = null;
+        restartEvent("CORNER", taker);
         delivery(attack, taker, "CORNER");
     }
 
@@ -595,8 +648,11 @@ final class Sim {
         double y = Pitch.rel(attack, 5000 + rng.symmetric(1200));
         Body attacker = best(attack, taker, Body::finishing);
         Body defender = best(defending, null, Body::defending);
+        // Both attack the ball while it is in the air; neither may cover more ground than collectSeconds allows.
+        double gap = approach(attacker, x, y) - approach(defender, Pitch.rel(attack, Pitch.rel(attack, x) + 100), y);
         double p = Models.sigmoid(sp.deliveryBias() + sp.duelSkill()
-                * (attacker.finishing() * attacker.fitness() - defender.defending() * defender.fitness()) / 20.0);
+                * (attacker.finishing() * attacker.fitness() - defender.defending() * defender.fitness()) / 20.0
+                - sp.arrivalGapPerMeter() * gap);
         boolean won = rng.next() < p;
         Option cross = new Option(Option.Kind.CROSS, attacker, x, y, Pitch.meters(taker.x, taker.y, x, y),
                 laneOpenness(taker, x, y), pressureOn(attacker), 0, 0, p, 0);
@@ -606,45 +662,55 @@ final class Sim {
         e.put("completed", won);
         String passId = emit(EventType.PASS, attack, taker, attacker, point(taker.x, taker.y), point(x, y), null, e);
         stats.passesAttempted[attack.ordinal()]++;
-        attacker.x = x;
-        attacker.y = y;
-        defender.x = Pitch.rel(attack, Pitch.rel(attack, x) + 100);
-        defender.y = y;
         if (won) {
             stats.passesCompleted[attack.ordinal()]++;
-            giveBall(attacker, x, y);
+            giveBall(attacker, attacker.x, attacker.y);
             shootSetPiece(attacker, kind, true);
         } else {
             looseBall(defending, Pitch.rel(attack, 7600), y, passId);
         }
     }
 
+    /** Moves {@code b} toward (x, y) within collectSeconds of top speed; returns the metres still left. */
+    private double approach(Body b, double x, double y) {
+        double distance = Pitch.meters(b.x, b.y, x, y);
+        double reach = b.topSpeed() * config.movement().collectSeconds();
+        double f = distance <= reach || distance == 0 ? 1 : reach / distance;
+        b.x += (x - b.x) * f;
+        b.y += (y - b.y) * f;
+        Stamina.drain(config.stamina(), b, 0, Math.min(distance, reach));
+        return Math.max(0, distance - reach);
+    }
+
     private void freeKick() {
         EngineBalanceConfig.SetPieces sp = config.setPieces();
         Body taker = holder;
         TeamId attack = taker.team;
-        restartEvent("FREE_KICK", taker);
         boolean dangerous = taker.relX() >= sp.freeKickMinRelX() && Math.abs(taker.relY() - 5000) <= sp.freeKickMaxLateral();
         if (!dangerous) {
-            advance(sp.freeKickSeconds(), attack, ballX);
+            walk(sp.freeKickSeconds());
+            restartEvent("FREE_KICK", taker);
             return;
         }
         if (rng.next() < sp.directFreeKickShare()) {
             pause(sp.freeKickSeconds());
+            restartEvent("FREE_KICK", taker);
             shootSetPiece(taker, "FREE_KICK", false);
         } else {
             setPieceSetup = attack;
-            advance(sp.freeKickSeconds(), attack, ballX);
+            walk(sp.freeKickSeconds());
             setPieceSetup = null;
+            restartEvent("FREE_KICK", taker);
             delivery(attack, taker, "FREE_KICK");
         }
     }
 
     private void penalty() {
         Body taker = holder;
+        placeRestartBall(taker, Pitch.rel(taker.team, Pitch.SIZE - Pitch.unitsX(11)), Pitch.rel(taker.team, 5000));
+        onlyTakerMoves = true;
+        walkUntilTaken(config.setPieces().penaltySeconds());
         restartEvent("PENALTY", taker);
-        pause(config.setPieces().penaltySeconds());
-        giveBall(taker, Pitch.rel(taker.team, Pitch.SIZE - Pitch.unitsX(11)), Pitch.rel(taker.team, 5000));
         shootSetPiece(taker, "PENALTY", false);
     }
 
@@ -673,31 +739,58 @@ final class Sim {
         applyRestart(next);
     }
 
-    /** Kickoff: both sides return to their formation anchors in their own half (simplified, D-029). */
+    /**
+     * Start of each half: both sides line up in kickoff shape. This happens before play (0', 45') and is the only
+     * place players are placed rather than walked (D-064).
+     */
     private void kickoff(TeamId kicking) {
-        for (TeamId team : TeamId.values()) {
-            List<FormationSlot> slots = Formations.slots(orders.get(team).formation());
-            double maxX = team == kicking ? 4700 : 4100;
-            for (Body b : team(team)) {
-                FormationSlot s = slots.get(b.base.slot());
-                b.x = Pitch.rel(team, Math.min(s.x(), maxX));
-                b.y = Pitch.rel(team, s.y());
-                b.targetX = b.x;
-                b.targetY = b.y;
+        for (Body b : bodies) {
+            double[] anchor = Positioning.kickoffAnchor(this, b, kicking);
+            b.x = anchor[0];
+            b.y = anchor[1];
+            b.targetX = b.x;
+            b.targetY = b.y;
+        }
+        Body kicker = kicker(kicking);
+        giveBall(kicker, centreSpotX(kicking), 5000);
+        restartEvent("KICKOFF", kicker);
+    }
+
+    /** After a goal both sides walk back into kickoff shape during the celebration; the kicker walks to the spot. */
+    private void kickoffAfterGoal(TeamId kicking) {
+        Body kicker = kicker(kicking);
+        placeRestartBall(kicker, centreSpotX(kicking), 5000);
+        kickoffSetup = kicking;
+        walkUntilTaken(config.timing().goalRestart());
+        kickoffSetup = null;
+        restartEvent("KICKOFF", kicker);
+    }
+
+    private double centreSpotX(TeamId kicking) {
+        return Pitch.rel(kicking, 4950);
+    }
+
+    /** The kicking side's most advanced outfielder in kickoff shape. */
+    private Body kicker(TeamId kicking) {
+        Body kicker = null;
+        double best = Double.NEGATIVE_INFINITY;
+        for (Body b : team(kicking)) {
+            if (b.keeper()) continue;
+            double x = Pitch.rel(kicking, Positioning.kickoffAnchor(this, b, kicking)[0]);
+            if (x > best) {
+                best = x;
+                kicker = b;
             }
         }
-        Body kicker = null;
-        for (Body b : team(kicking)) {
-            if (!b.keeper() && (kicker == null || b.relX() > kicker.relX())) kicker = b;
-        }
-        giveBall(kicker, Pitch.rel(kicking, 4950), 5000);
-        restartEvent("KICKOFF", kicker);
+        return kicker;
     }
 
     private void restartEvent(String restart, Body taker) {
         SortedMap<String, Object> e = new TreeMap<>();
         e.put("restart", restart);
         emit(EventType.RESTART, taker.team, taker, null, point(taker.x, taker.y), null, null, e);
+        // Keyframe at the moment each restart is taken, so set-up movement is visible (and checkable) in the replay.
+        frame(lastEventId());
     }
 
     // ---------------------------------------------------------------- recording
