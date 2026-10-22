@@ -1,0 +1,205 @@
+package com.tacticalarena.engine.sim;
+
+import com.tacticalarena.engine.config.EngineBalanceConfig;
+import com.tacticalarena.engine.model.ManagerOrders;
+import com.tacticalarena.engine.model.Position;
+import com.tacticalarena.engine.model.TargetedOrder;
+import com.tacticalarena.engine.model.TeamId;
+import com.tacticalarena.engine.model.TeamTactics;
+import com.tacticalarena.engine.pitch.FormationSlot;
+import com.tacticalarena.engine.pitch.Formations;
+import com.tacticalarena.engine.pitch.Pitch;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * TA-008: tactical orders change where footballers want to be; physical ability limits how fast they get there.
+ * All target maths happens in the team's own frame and is converted back to absolute coordinates.
+ */
+final class Positioning {
+    private static final int MIN = 100;
+    private static final int MAX = Pitch.SIZE - 100;
+
+    private Positioning() {
+    }
+
+    /** Second-last defender of {@code defending}, expressed in the attacking team's frame. */
+    static double offsideLine(Sim sim, TeamId defending) {
+        List<Double> xs = new ArrayList<>();
+        for (Body b : sim.team(defending)) xs.add(b.relX());
+        xs.sort(Comparator.naturalOrder());
+        return Pitch.SIZE - xs.get(1);
+    }
+
+    static void assignTargets(Sim sim) {
+        for (TeamId team : TeamId.values()) assignTeam(sim, team);
+    }
+
+    private static void assignTeam(Sim sim, TeamId team) {
+        EngineBalanceConfig.Movement m = sim.config.movement();
+        ManagerOrders orders = sim.orders.get(team);
+        TeamTactics tactics = orders.tactics();
+        List<FormationSlot> slots = Formations.slots(orders.formation());
+        boolean inPossession = sim.possession == team;
+        double ballRx = Pitch.rel(team, sim.ballX);
+        double ballRy = Pitch.rel(team, sim.ballY);
+        double line = offsideLine(sim, team.opponent());
+        double posture = switch (tactics.defensivePosture()) {
+            case LOW -> m.postureShiftLow();
+            case MID -> 0;
+            case HIGH -> m.postureShiftHigh();
+        };
+        double width = switch (tactics.defensiveWidth()) {
+            case NARROW -> m.widthNarrow();
+            case BALANCED -> m.widthBalanced();
+            case WIDE -> m.widthWide();
+        };
+        double runnerOffset = switch (tactics.buildUp()) {
+            case SHORT -> m.runnerLineOffsetShort();
+            case MIXED -> m.runnerLineOffsetMixed();
+            case DIRECT -> m.runnerLineOffsetDirect();
+        };
+        Body targetDefender = orders.targetedOrder() instanceof TargetedOrder.TargetDefender td
+                ? sim.body(td.targetOpponentPlayerId()) : null;
+
+        for (Body b : sim.team(team)) {
+            b.sprinting = false;
+            if (b == sim.holder) {
+                b.targetX = b.x;
+                b.targetY = b.y;
+                continue;
+            }
+            FormationSlot slot = slots.get(b.base.slot());
+            double rx;
+            double ry;
+            if (b.keeper()) {
+                rx = Pitch.clamp(Formations.GOALKEEPER_X + 0.08 * (ballRx - 5000), 300, 1600);
+                ry = Pitch.clamp(5000 + 0.2 * (ballRy - 5000), 3800, 6200);
+            } else {
+                if (inPossession) {
+                    rx = slot.x() + posture * m.postureInPossession() + m.ballFollowX() * (ballRx - 5000);
+                    ry = slot.y();
+                    Position pos = b.position();
+                    if (pos == Position.ST) {
+                        ry = 5000 + (ry - 5000) * (1 - m.strikerCentralPull());
+                    } else if (!pos.isDefender()) {
+                        ry = applyFocus(m, tactics.attackFocus(), ry);
+                    }
+                    if ((pos == Position.CM || pos == Position.AM) && ballRx > Pitch.SIZE / 2.0) {
+                        rx = Math.max(rx, ballRx - m.supportRunGap());
+                    }
+                    if (pos == Position.W && ballRx >= 7400) ry = ry + (5000 - ry) * m.wingerInsidePull();
+                    if (pos.isRunner()) {
+                        rx = line + runnerOffset;
+                        if (targetDefender != null) ry += 0.5 * (Pitch.rel(team, targetDefender.y) - ry);
+                    }
+                    rx = Math.min(rx, Math.max(line - 50, ballRx));
+                } else {
+                    double compact = switch (tactics.defensivePosture()) {
+                        case LOW -> m.compactLow();
+                        case MID -> m.compactMid();
+                        case HIGH -> m.compactHigh();
+                    };
+                    double lineX = Formations.DEFENSIVE_LINE_X + (slot.x() - Formations.DEFENSIVE_LINE_X) * compact;
+                    rx = Math.max(lineX + m.blockShiftOutOfPossession() + posture
+                            + m.ballFollowOutOfPossession() * (ballRx - 5000), m.minDefensiveDepth());
+                    double squeeze = 1 - m.ownThirdSqueeze() * Pitch.clamp((3000 - ballRx) / 3000, 0, 1);
+                    ry = 5000 + (slot.y() - 5000) * width * squeeze + m.ballSideShiftY() * (ballRy - 5000);
+                }
+            }
+            b.targetX = Pitch.rel(team, Pitch.clamp(rx, MIN, MAX));
+            b.targetY = Pitch.rel(team, Pitch.clamp(ry, MIN, MAX));
+        }
+        if (!inPossession) assignDefensiveDuties(sim, team, tactics, orders.targetedOrder(), ballRx);
+    }
+
+    private static double applyFocus(EngineBalanceConfig.Movement m, TeamTactics.AttackFocus focus, double ry) {
+        return switch (focus) {
+            case LEFT -> ry - m.focusShiftY();
+            case RIGHT -> ry + m.focusShiftY();
+            case CENTER -> 5000 + (ry - 5000) * m.centerFocusSqueeze();
+            case BALANCED -> ry;
+        };
+    }
+
+    /** Marking assignment and ball pressure: who closes down depends on posture and where the ball is. */
+    private static void assignDefensiveDuties(Sim sim, TeamId team, TeamTactics tactics, TargetedOrder targeted,
+                                              double ballRx) {
+        EngineBalanceConfig.Pressing p = sim.config.pressing();
+        boolean ownHalf = ballRx < 5000;
+        boolean ownThird = ballRx < p.ownThirdDepth();
+        int pressers = switch (tactics.defensivePosture()) {
+            case LOW -> ownHalf ? p.lowOwnHalf() : p.lowOppHalf();
+            case MID -> ownHalf ? p.midOwnHalf() : p.midOppHalf();
+            case HIGH -> ownHalf ? p.highOwnHalf() : p.highOppHalf();
+        };
+        if (ownThird) pressers = Math.max(pressers, p.ownThirdPressers());
+        List<Body> outfield = new ArrayList<>(sim.team(team).stream().filter(b -> !b.keeper()).toList());
+        if (targeted instanceof TargetedOrder.MarkPlayer mark) {
+            Body target = sim.body(mark.targetOpponentPlayerId());
+            Body marker = nearest(outfield, target.x, target.y);
+            outfield.remove(marker);
+            goalSideOf(team, marker, target);
+        }
+        for (int i = 0; i < pressers && !outfield.isEmpty(); i++) {
+            Body presser = nearest(outfield, sim.ballX, sim.ballY);
+            outfield.remove(presser);
+            presser.targetX = Pitch.clamp(Pitch.rel(team, Pitch.rel(team, sim.ballX) - 150), MIN, MAX);
+            presser.targetY = sim.ballY;
+            presser.sprinting = true;
+        }
+        if (!ownThird) return;
+        // Defending the box: each remaining outfielder picks up the nearest unmarked attacker close to them.
+        List<Body> attackers = new ArrayList<>(sim.team(team.opponent()).stream()
+                .filter(a -> !a.keeper() && a != sim.holder && Pitch.rel(team, a.x) < p.ownThirdDepth() + 700).toList());
+        for (Body d : outfield) {
+            Body a = nearest(attackers, d.x, d.y);
+            if (a == null || Pitch.meters(a.x, a.y, d.x, d.y) > p.ownThirdMarkingMeters()) continue;
+            attackers.remove(a);
+            goalSideOf(team, d, a);
+        }
+    }
+
+    private static void goalSideOf(TeamId team, Body defender, Body attacker) {
+        defender.targetX = Pitch.clamp(Pitch.rel(team, Pitch.rel(team, attacker.x) - 200), MIN, MAX);
+        defender.targetY = attacker.y;
+        defender.sprinting = true;
+    }
+
+    static Body nearest(List<Body> bodies, double x, double y) {
+        Body best = null;
+        double bestD = Double.MAX_VALUE;
+        for (Body b : bodies) {
+            double d = Pitch.meters(b.x, b.y, x, y);
+            if (d < bestD) {
+                bestD = d;
+                best = b;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Moves every non-holder toward its target, limited by speed × time, and drains everyone's energy.
+     *
+     * @param justLostBall side that lost possession during this step, which reacts late; null if none
+     */
+    static void move(Sim sim, double seconds, TeamId justLostBall) {
+        EngineBalanceConfig.Movement m = sim.config.movement();
+        for (Body b : sim.bodies) {
+            double meters = 0;
+            if (b != sim.holder) {
+                double distance = Pitch.meters(b.x, b.y, b.targetX, b.targetY);
+                double moving = b.team == justLostBall ? Math.max(0, seconds - m.transitionDelaySeconds()) : seconds;
+                double reach = b.topSpeed() * moving * (b.sprinting ? 1.0 : m.movementEfficiency());
+                double f = distance <= reach || distance == 0 ? 1 : reach / distance;
+                b.x += (b.targetX - b.x) * f;
+                b.y += (b.targetY - b.y) * f;
+                meters = Math.min(distance, reach);
+            }
+            Stamina.drain(sim.config.stamina(), b, seconds, meters);
+        }
+    }
+}

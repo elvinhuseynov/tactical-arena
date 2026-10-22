@@ -1,0 +1,648 @@
+package com.tacticalarena.engine.sim;
+
+import com.tacticalarena.engine.config.EngineBalanceConfig;
+import com.tacticalarena.engine.model.Ball;
+import com.tacticalarena.engine.model.Band;
+import com.tacticalarena.engine.model.EventType;
+import com.tacticalarena.engine.model.ManagerOrders;
+import com.tacticalarena.engine.model.MatchEvent;
+import com.tacticalarena.engine.model.MatchState;
+import com.tacticalarena.engine.model.PerTeam;
+import com.tacticalarena.engine.model.PlayerState;
+import com.tacticalarena.engine.model.Point;
+import com.tacticalarena.engine.model.PrivateAudit;
+import com.tacticalarena.engine.model.ReplayFrame;
+import com.tacticalarena.engine.model.RoundSummary;
+import com.tacticalarena.engine.model.TeamId;
+import com.tacticalarena.engine.pitch.FormationSlot;
+import com.tacticalarena.engine.pitch.Formations;
+import com.tacticalarena.engine.pitch.Pitch;
+import com.tacticalarena.engine.rng.Rng;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.SortedMap;
+import java.util.TreeMap;
+
+/**
+ * Working state for one nine-minute round. Iteration order is always the fixed player list order and every
+ * random draw comes from {@link Rng}, so identical inputs give identical outputs.
+ */
+final class Sim {
+    private static final int NEVER = -100_000;
+
+    final EngineBalanceConfig config;
+    final PerTeam<ManagerOrders> orders;
+    final List<Body> bodies = new ArrayList<>();
+    private final Map<String, Body> byId = new HashMap<>();
+    private final PerTeam<List<Body>> teams;
+    private final Rng rng;
+    private final long rngStart;
+    private final MatchState start;
+    private final int endSecond;
+
+    int t;
+    Body holder;
+    TeamId possession;
+    double ballX;
+    double ballY;
+    private final int[] lastRegain = {NEVER, NEVER};
+    private final int[] score;
+
+    private final List<MatchEvent> events = new ArrayList<>();
+    private int sequence;
+    private final List<PrivateAudit.DecisionTrace> decisions = new ArrayList<>();
+    private final List<ReplayFrame> frames = new ArrayList<>();
+    private final Stats stats = new Stats();
+
+    private enum Restart { NONE, GOAL, GOAL_KICK, KEEPER_HOLD, OFFSIDE }
+
+    Sim(MatchState state, PerTeam<ManagerOrders> orders, EngineBalanceConfig config) {
+        this.config = config;
+        this.orders = orders;
+        this.start = state;
+        this.rng = new Rng(state.rngState());
+        this.rngStart = state.rngState();
+        this.t = state.simulatedSecond();
+        this.endSecond = t + MatchState.ROUND_SECONDS;
+        this.score = new int[]{state.score().blue(), state.score().red()};
+        List<Body> blue = new ArrayList<>();
+        List<Body> red = new ArrayList<>();
+        for (PlayerState p : state.players()) {
+            Body b = new Body(p, config);
+            bodies.add(b);
+            byId.put(p.id(), b);
+            (p.teamId() == TeamId.BLUE ? blue : red).add(b);
+        }
+        this.teams = PerTeam.of(List.copyOf(blue), List.copyOf(red));
+        this.ballX = state.ball().x();
+        this.ballY = state.ball().y();
+        this.holder = state.ball().holderId() == null ? null : byId.get(state.ball().holderId());
+        this.possession = state.possessionTeamId();
+    }
+
+    List<Body> team(TeamId team) {
+        return teams.get(team);
+    }
+
+    Body body(String id) {
+        return byId.get(id);
+    }
+
+    // ---------------------------------------------------------------- spatial queries used by Options
+
+    /** Sum of nearby opponents' closing pressure on a footballer; 0 = unpressed, ~1 = tightly pressed. */
+    double pressureOn(Body b) {
+        return pressureAt(b.team.opponent(), b.x, b.y);
+    }
+
+    private double pressureAt(TeamId pressingTeam, double x, double y) {
+        double radius = config.pressing().radiusMeters();
+        double total = 0;
+        for (Body o : team(pressingTeam)) {
+            if (o.keeper()) continue;
+            double d = Pitch.meters(o.x, o.y, x, y);
+            if (d < radius) total += (1 - d / radius) * (0.5 + o.defending() / 200.0) * o.fitness();
+        }
+        return total;
+    }
+
+    double laneOpenness(Body passer, double toX, double toY) {
+        double closest = Double.MAX_VALUE;
+        for (Body o : team(passer.team.opponent())) {
+            closest = Math.min(closest, Pitch.metersToSegment(o.x, o.y, passer.x, passer.y, toX, toY));
+        }
+        return Pitch.clamp(closest / config.passing().laneOpenMeters(), 0, 1);
+    }
+
+    double chanceQualityFor(Body shooter, double relX, double relY, double pressure) {
+        Body keeper = keeper(shooter.team.opponent());
+        return Models.chanceQuality(config.shooting(), relX, relY, pressure, shotBlockers(shooter.team, relX, relY),
+                shooter.finishing(), shooter.fitness(), keeper.gk().shotStopping());
+    }
+
+    /** Opposing outfielders standing in the lane between a shooting position and the goal centre. */
+    int shotBlockers(TeamId shooting, double relX, double relY) {
+        double x = Pitch.rel(shooting, relX);
+        double y = Pitch.rel(shooting, relY);
+        double goalX = Pitch.rel(shooting, Pitch.SIZE);
+        double goalY = Pitch.rel(shooting, 5000);
+        int count = 0;
+        for (Body d : team(shooting.opponent())) {
+            if (!d.keeper() && Pitch.metersToSegment(d.x, d.y, x, y, goalX, goalY) <= config.shooting().blockRadiusMeters()) count++;
+        }
+        return count;
+    }
+
+    int secondsSinceRegain(TeamId team) {
+        return t - lastRegain[team.ordinal()];
+    }
+
+    /** Probability that {@code team} reaches a loose ball at (x, y) first, from each side's fastest arrival. */
+    double contestWinProbability(TeamId team, double x, double y) {
+        double own = arrivalSeconds(fastestTo(team, x, y), x, y);
+        double opp = arrivalSeconds(fastestTo(team.opponent(), x, y), x, y);
+        return Models.sigmoid(config.passing().contestPerSecond() * (opp - own));
+    }
+
+    private Body fastestTo(TeamId team, double x, double y) {
+        Body best = null;
+        double bestTime = Double.MAX_VALUE;
+        for (Body b : team(team)) {
+            double time = arrivalSeconds(b, x, y);
+            if (time < bestTime) {
+                bestTime = time;
+                best = b;
+            }
+        }
+        return best;
+    }
+
+    private static double arrivalSeconds(Body b, double x, double y) {
+        return Pitch.meters(b.x, b.y, x, y) / b.topSpeed();
+    }
+
+    private Body keeper(TeamId team) {
+        return team(team).stream().filter(Body::keeper).findFirst().orElseThrow();
+    }
+
+    // ---------------------------------------------------------------- main loop
+
+    void run() {
+        if (t == 0) kickoff(start.firstHalfKickoff());
+        else if (t == MatchState.HALF_TIME_SECONDS) kickoff(start.firstHalfKickoff().opponent());
+        else if (holder == null) kickoff(t < MatchState.HALF_TIME_SECONDS ? start.firstHalfKickoff()
+                : start.firstHalfKickoff().opponent());
+        frame(events.isEmpty() ? "r" + start.roundIndex() + "-start" : lastEventId());
+        while (t < endSecond) step();
+    }
+
+    private void step() {
+        Body h = holder;
+        TeamId stepTeam = possession;
+        double stepBallX = ballX;
+        List<Option> options = Options.generate(this, h);
+        double[] probabilities = softmax(options);
+        int chosen = sample(probabilities, rng.next());
+        Option o = options.get(chosen);
+        double roll = rng.next();
+        int firstEvent = events.size();
+
+        Restart restart = resolve(h, o, roll);
+        recordDecision(events.get(firstEvent).id(), h, options, probabilities, chosen, o.success(), roll);
+        advance(duration(o.kind()), stepTeam, stepBallX);
+        applyRestart(restart);
+        frame(lastEventId());
+    }
+
+    private double[] softmax(List<Option> options) {
+        double temperature = config.choice().temperature();
+        double max = Double.NEGATIVE_INFINITY;
+        for (Option o : options) max = Math.max(max, o.utility());
+        double[] p = new double[options.size()];
+        double sum = 0;
+        for (int i = 0; i < p.length; i++) {
+            p[i] = StrictMath.exp((options.get(i).utility() - max) / temperature);
+            sum += p[i];
+        }
+        for (int i = 0; i < p.length; i++) p[i] /= sum;
+        return p;
+    }
+
+    private static int sample(double[] probabilities, double u) {
+        double cumulative = 0;
+        for (int i = 0; i < probabilities.length; i++) {
+            cumulative += probabilities[i];
+            if (u < cumulative) return i;
+        }
+        return probabilities.length - 1;
+    }
+
+    private int duration(Option.Kind kind) {
+        EngineBalanceConfig.Timing tm = config.timing();
+        return switch (kind) {
+            case PASS_SHORT -> tm.shortPass();
+            case PASS_PROGRESSIVE -> tm.progressivePass();
+            case PASS_LONG -> tm.longPass();
+            case PASS_SWITCH -> tm.switchPass();
+            case THROUGH_BALL -> tm.throughBall();
+            case CLEARANCE -> tm.clearance();
+            case CARRY_ADVANCE -> tm.carryAdvance();
+            case CARRY_RETAIN -> tm.carryRetain();
+            case SHOT -> tm.shot();
+        };
+    }
+
+    /** Moves time forward with players repositioning; clamped so the round ends at exactly 540 s. */
+    private void advance(int seconds, TeamId stepTeam, double stepBallX) {
+        int dt = Math.min(seconds, endSecond - t);
+        if (dt <= 0) return;
+        stats.possession[stepTeam.ordinal()] += dt;
+        for (TeamId team : TeamId.values()) {
+            if (Pitch.rel(team, stepBallX) > Pitch.SIZE / 2.0) stats.opponentHalf[team.ordinal()] += dt;
+        }
+        Positioning.assignTargets(this);
+        Positioning.move(this, dt, possession != stepTeam ? stepTeam : null);
+        t += dt;
+        for (Body b : bodies) {
+            if (!b.tiringReported && b.energy < config.stamina().tiringThreshold()) {
+                b.tiringReported = true;
+                SortedMap<String, Object> e = new TreeMap<>();
+                e.put("energy", (int) Math.round(b.energy));
+                emit(EventType.FATIGUE, b.team, b, null, point(b.x, b.y), null, null, e);
+            }
+        }
+    }
+
+    /** Ball out of play: the clock runs, nobody repositions, everyone recovers nothing but still burns a little. */
+    private void pause(int seconds) {
+        int dt = Math.min(seconds, endSecond - t);
+        if (dt <= 0) return;
+        for (Body b : bodies) Stamina.drain(config.stamina(), b, dt, 0);
+        t += dt;
+    }
+
+    // ---------------------------------------------------------------- resolution
+
+    private Restart resolve(Body h, Option o, double roll) {
+        return switch (o.kind()) {
+            case SHOT -> shoot(h, o, roll);
+            case CARRY_ADVANCE, CARRY_RETAIN -> carry(h, o, roll);
+            case CLEARANCE -> clearance(h, o, roll);
+            default -> pass(h, o, roll);
+        };
+    }
+
+    private SortedMap<String, Object> passEvidence(Body h, Option o) {
+        SortedMap<String, Object> e = new TreeMap<>();
+        e.put("passType", o.kind().passType());
+        e.put("lengthMeters", r1(o.lengthM()));
+        e.put("forwardMeters", r1((Pitch.rel(h.team, o.toX()) - h.relX()) * Pitch.LENGTH_M / Pitch.SIZE));
+        e.put("passerPressure", r3(pressureOn(h)));
+        e.put("laneOpenness", r3(o.laneOpenness()));
+        e.put("zone", Pitch.zoneOf(h.team, h.x, h.y).id());
+        return e;
+    }
+
+    private Restart pass(Body h, Option o, double roll) {
+        Body r = o.receiver();
+        int team = h.team.ordinal();
+        stats.passesAttempted[team]++;
+        SortedMap<String, Object> e = passEvidence(h, o);
+        e.put("receiverPressure", r3(o.receiverPressure()));
+        if (o.kind() == Option.Kind.THROUGH_BALL) {
+            double line = Positioning.offsideLine(this, h.team.opponent());
+            e.put("depthBehindLineMeters", r1((Pitch.rel(h.team, o.toX()) - line) * Pitch.LENGTH_M / Pitch.SIZE));
+            e.put("raceMarginMeters", r1(o.nearestDefenderM()));
+            double timedX = r.relX() + rng.symmetric(config.offside().runTimingJitterUnits());
+            double limit = Math.max(line, h.relX()) + config.offside().toleranceUnits();
+            if (timedX > Math.max(limit, Pitch.SIZE / 2.0)) {
+                e.put("completed", false);
+                e.put("offside", true);
+                emit(EventType.PASS, h.team, h, r, point(h.x, h.y), point(o.toX(), o.toY()), null, e);
+                Body taker = Positioning.nearest(team(h.team.opponent()), r.x, r.y);
+                giveBall(taker, taker.x, taker.y);
+                return Restart.OFFSIDE;
+            }
+        }
+        if (roll < o.success()) {
+            e.put("completed", true);
+            emit(EventType.PASS, h.team, h, r, point(h.x, h.y), point(o.toX(), o.toY()), null, e);
+            stats.passesCompleted[team]++;
+            if (o.kind() == Option.Kind.THROUGH_BALL) {
+                r.x = o.toX();
+                r.y = o.toY();
+            }
+            giveBall(r, r.x, r.y);
+            return Restart.NONE;
+        }
+        e.put("completed", false);
+        String passId = emit(EventType.PASS, h.team, h, r, point(h.x, h.y), point(o.toX(), o.toY()), null, e);
+        Body interceptor = null;
+        double closest = Double.MAX_VALUE;
+        for (Body d : team(h.team.opponent())) {
+            double dist = Pitch.metersToSegment(d.x, d.y, h.x, h.y, o.toX(), o.toY());
+            if (dist < closest) {
+                closest = dist;
+                interceptor = d;
+            }
+        }
+        if (interceptor != null && closest <= config.passing().interceptReachMeters()) {
+            double f = Pitch.projection(interceptor.x, interceptor.y, h.x, h.y, o.toX(), o.toY());
+            changePossession(EventType.INTERCEPTION, interceptor, h.x + f * (o.toX() - h.x),
+                    h.y + f * (o.toY() - h.y), passId);
+        } else {
+            looseBall(h.team, o.toX(), o.toY(), passId);
+        }
+        return Restart.NONE;
+    }
+
+    private Restart clearance(Body h, Option o, double roll) {
+        stats.passesAttempted[h.team.ordinal()]++;
+        SortedMap<String, Object> e = passEvidence(h, o);
+        boolean won = roll < o.success();
+        e.put("completed", won);
+        String passId = emit(EventType.PASS, h.team, h, null, point(h.x, h.y), point(o.toX(), o.toY()), null, e);
+        if (won) {
+            stats.passesCompleted[h.team.ordinal()]++;
+            Body r = fastestTo(h.team, o.toX(), o.toY());
+            giveBall(r, o.toX(), o.toY());
+        } else {
+            changePossession(EventType.TURNOVER, fastestTo(h.team.opponent(), o.toX(), o.toY()), o.toX(), o.toY(), passId);
+        }
+        return Restart.NONE;
+    }
+
+    private Restart carry(Body h, Option o, double roll) {
+        boolean advance = o.kind() == Option.Kind.CARRY_ADVANCE;
+        SortedMap<String, Object> e = new TreeMap<>();
+        e.put("carryType", advance ? "ADVANCE" : "RETAIN");
+        e.put("pressure", r3(pressureOn(h)));
+        e.put("nearestDefenderMeters", r1(o.nearestDefenderM()));
+        e.put("zone", Pitch.zoneOf(h.team, h.x, h.y).id());
+        if (roll < o.success()) {
+            double reach = h.topSpeed() * 0.8 * duration(o.kind());
+            double distance = Pitch.meters(h.x, h.y, o.toX(), o.toY());
+            double f = distance <= reach || distance == 0 ? 1 : reach / distance;
+            double fromX = h.x;
+            double fromY = h.y;
+            h.x += (o.toX() - h.x) * f;
+            h.y += (o.toY() - h.y) * f;
+            Stamina.drain(config.stamina(), h, 0, Math.min(distance, reach));
+            e.put("completed", true);
+            e.put("meters", r1(Math.min(distance, reach)));
+            emit(EventType.DRIBBLE, h.team, h, null, point(fromX, fromY), point(h.x, h.y), null, e);
+            giveBall(h, h.x, h.y);
+            return Restart.NONE;
+        }
+        e.put("completed", false);
+        e.put("meters", 0.0);
+        String carryId = emit(EventType.DRIBBLE, h.team, h, null, point(h.x, h.y), point(h.x, h.y), null, e);
+        Body tackler = Positioning.nearest(team(h.team.opponent()), h.x, h.y);
+        if (Pitch.meters(tackler.x, tackler.y, h.x, h.y) <= 6) {
+            changePossession(EventType.TURNOVER, tackler, h.x, h.y, carryId);
+        } else {
+            looseBall(h.team, h.x, h.y, carryId);
+        }
+        return Restart.NONE;
+    }
+
+    private Restart shoot(Body h, Option o, double roll) {
+        EngineBalanceConfig.Shooting s = config.shooting();
+        TeamId attack = h.team;
+        Body keeper = keeper(attack.opponent());
+        int team = attack.ordinal();
+        stats.shots[team]++;
+        stats.chanceQuality[team] += o.chanceQuality();
+        SortedMap<String, Object> e = new TreeMap<>();
+        e.put("distanceMeters", r1(o.lengthM()));
+        e.put("lateralMeters", r1(Math.abs(h.relY() - 5000) * Pitch.WIDTH_M / Pitch.SIZE));
+        e.put("pressure", r3(pressureOn(h)));
+        e.put("chanceQuality", r3(o.chanceQuality()));
+        e.put("blockers", shotBlockers(attack, h.relX(), h.relY()));
+        e.put("secondsSinceRegain", Math.min(secondsSinceRegain(attack), 999));
+        e.put("zone", Pitch.zoneOf(attack, h.x, h.y).id());
+        Point from = point(h.x, h.y);
+        Point goal = point(Pitch.rel(attack, Pitch.SIZE), Pitch.rel(attack, 5000));
+
+        if (roll < o.chanceQuality()) {
+            e.put("outcome", "GOAL");
+            String shotId = emit(EventType.SHOT, attack, h, keeper, from, goal, null, e);
+            stats.onTarget[team]++;
+            stats.goals[team]++;
+            score[team]++;
+            SortedMap<String, Object> g = new TreeMap<>();
+            g.put("scoreBlue", score[0]);
+            g.put("scoreRed", score[1]);
+            emit(EventType.GOAL, attack, h, keeper, from, goal, shotId, g);
+            return Restart.GOAL;
+        }
+        boolean onTarget = rng.next() < s.onTargetShare();
+        if (!onTarget) {
+            e.put("outcome", "MISSED");
+            emit(EventType.SHOT, attack, h, keeper, from, goal, null, e);
+            return Restart.GOAL_KICK;
+        }
+        e.put("outcome", "SAVED");
+        String shotId = emit(EventType.SHOT, attack, h, keeper, from, goal, null, e);
+        stats.onTarget[team]++;
+        boolean held = rng.next() < Models.keeperHolds(s, keeper.gk().handling());
+        SortedMap<String, Object> sv = new TreeMap<>();
+        sv.put("held", held);
+        emit(EventType.SAVE, attack.opponent(), keeper, h, point(keeper.x, keeper.y), point(keeper.x, keeper.y), shotId, sv);
+        if (held) {
+            lastRegain[attack.opponent().ordinal()] = t;
+            giveBall(keeper, keeper.x, keeper.y);
+            return Restart.KEEPER_HOLD;
+        }
+        double reboundX = Pitch.rel(attack, 9200);
+        double reboundY = Pitch.rel(attack, 2500 + h.relY() * 0.5);
+        looseBall(attack, reboundX, reboundY, shotId);
+        return Restart.NONE;
+    }
+
+    /** Ball is free at (x, y): the side that arrives first (softened by chance) collects it. */
+    private void looseBall(TeamId lastTouch, double x, double y, String causeId) {
+        boolean kept = rng.next() < contestWinProbability(lastTouch, x, y);
+        if (kept) {
+            giveBall(fastestTo(lastTouch, x, y), x, y);
+        } else {
+            changePossession(EventType.TURNOVER, fastestTo(lastTouch.opponent(), x, y), x, y, causeId);
+        }
+    }
+
+    private void changePossession(EventType type, Body winner, double x, double y, String causeId) {
+        TeamId loser = winner.team.opponent();
+        SortedMap<String, Object> e = new TreeMap<>();
+        Band lostBand = Pitch.bandOf(Pitch.rel(loser, x));
+        e.put("lostBand", lostBand.name());
+        e.put("regainBand", Pitch.bandOf(Pitch.rel(winner.team, x)).name());
+        Point from = point(winner.x, winner.y);
+        winner.x = x;
+        winner.y = y;
+        emit(type, winner.team, winner, null, from, point(x, y), causeId, e);
+        stats.lostByBand[loser.ordinal()] = stats.lostByBand[loser.ordinal()].plus(lostBand);
+        lastRegain[winner.team.ordinal()] = t;
+        giveBall(winner, x, y);
+    }
+
+    private void giveBall(Body b, double x, double y) {
+        b.x = Pitch.clamp(x, 0, Pitch.SIZE);
+        b.y = Pitch.clamp(y, 0, Pitch.SIZE);
+        holder = b;
+        possession = b.team;
+        ballX = b.x;
+        ballY = b.y;
+    }
+
+    private void applyRestart(Restart restart) {
+        EngineBalanceConfig.Timing tm = config.timing();
+        switch (restart) {
+            case NONE -> {
+            }
+            case GOAL -> {
+                TeamId conceded = possession.opponent();
+                pause(tm.goalRestart());
+                kickoff(conceded);
+            }
+            case GOAL_KICK -> {
+                TeamId defending = possession.opponent();
+                Body keeper = keeper(defending);
+                giveBall(keeper, Pitch.rel(defending, Formations.GOALKEEPER_X), Pitch.rel(defending, 5000));
+                restartEvent("GOAL_KICK", keeper);
+                advance(tm.goalKick(), defending, ballX);
+            }
+            case KEEPER_HOLD -> advance(tm.keeperHold(), possession, ballX);
+            case OFFSIDE -> {
+                restartEvent("OFFSIDE_FREE_KICK", holder);
+                advance(tm.offsideRestart(), possession, ballX);
+            }
+        }
+    }
+
+    /** Kickoff: both sides return to their formation anchors in their own half (simplified, D-029). */
+    private void kickoff(TeamId kicking) {
+        for (TeamId team : TeamId.values()) {
+            List<FormationSlot> slots = Formations.slots(orders.get(team).formation());
+            double maxX = team == kicking ? 4700 : 4100;
+            for (Body b : team(team)) {
+                FormationSlot s = slots.get(b.base.slot());
+                b.x = Pitch.rel(team, Math.min(s.x(), maxX));
+                b.y = Pitch.rel(team, s.y());
+                b.targetX = b.x;
+                b.targetY = b.y;
+            }
+        }
+        Body kicker = null;
+        for (Body b : team(kicking)) {
+            if (!b.keeper() && (kicker == null || b.relX() > kicker.relX())) kicker = b;
+        }
+        giveBall(kicker, Pitch.rel(kicking, 4950), 5000);
+        restartEvent("KICKOFF", kicker);
+    }
+
+    private void restartEvent(String restart, Body taker) {
+        SortedMap<String, Object> e = new TreeMap<>();
+        e.put("restart", restart);
+        emit(EventType.RESTART, taker.team, taker, null, point(taker.x, taker.y), null, null, e);
+    }
+
+    // ---------------------------------------------------------------- recording
+
+    private String emit(EventType type, TeamId team, Body actor, Body target, Point from, Point to, String causeId,
+                        SortedMap<String, Object> evidence) {
+        String id = "r" + start.roundIndex() + "-e" + sequence;
+        SortedMap<String, Object> frozen = Collections.unmodifiableSortedMap(new TreeMap<>(evidence));
+        events.add(new MatchEvent(id, t, sequence, type, team, actor == null ? null : actor.id(),
+                target == null ? null : target.id(), from, to, causeId, frozen, ReasonCodes.derive(type, frozen)));
+        sequence++;
+        return id;
+    }
+
+    private String lastEventId() {
+        return events.get(events.size() - 1).id();
+    }
+
+    private void recordDecision(String eventId, Body h, List<Option> options, double[] p, int chosen,
+                                double success, double roll) {
+        List<PrivateAudit.OptionScore> scores = new ArrayList<>();
+        for (int i = 0; i < options.size(); i++) {
+            scores.add(new PrivateAudit.OptionScore(options.get(i).label(), r3(options.get(i).utility()), r3(p[i])));
+        }
+        decisions.add(new PrivateAudit.DecisionTrace(eventId, h.id(), List.copyOf(scores), chosen, r3(success), r3(roll)));
+    }
+
+    private void frame(String eventId) {
+        List<ReplayFrame.PlayerPosition> positions = new ArrayList<>();
+        for (Body b : bodies) positions.add(new ReplayFrame.PlayerPosition(b.id(), round(b.x), round(b.y)));
+        frames.add(new ReplayFrame(eventId, t, point(ballX, ballY), possession, List.copyOf(positions)));
+    }
+
+    private static int round(double v) {
+        return (int) Math.max(0, Math.min(Pitch.SIZE, Math.round(v)));
+    }
+
+    private static Point point(double x, double y) {
+        return new Point(round(x), round(y));
+    }
+
+    private static double r1(double v) {
+        return Math.round(v * 10) / 10.0;
+    }
+
+    private static double r3(double v) {
+        return Math.round(v * 1000) / 1000.0;
+    }
+
+    // ---------------------------------------------------------------- outputs
+
+    MatchState nextState() {
+        List<PlayerState> players = new ArrayList<>();
+        for (Body b : bodies) {
+            PlayerState p = b.base;
+            int x = round(b.x);
+            int y = round(b.y);
+            String role = Formations.slots(orders.get(b.team).formation()).get(p.slot()).role();
+            players.add(new PlayerState(p.id(), p.name(), p.teamId(), p.position(), p.slot(), role,
+                    Pitch.zoneOf(b.team, x, y), x, y, (int) Math.round(Math.max(0, Math.min(10000, b.energy))),
+                    p.attributes()));
+        }
+        Ball ball = holder == null ? new Ball(round(ballX), round(ballY), null)
+                : new Ball(round(holder.x), round(holder.y), holder.id());
+        return new MatchState(start.engineVersion(), start.balanceVersion(), start.roundIndex() + 1, endSecond,
+                PerTeam.of(score[0], score[1]), ball, possession, players, orders, start.firstHalfKickoff(), rng.state());
+    }
+
+    List<MatchEvent> events() {
+        return List.copyOf(events);
+    }
+
+    List<ReplayFrame> replay() {
+        return List.copyOf(frames);
+    }
+
+    PrivateAudit audit() {
+        return new PrivateAudit(orders, rngStart, rng.state(), config.version(), config.hash(), List.copyOf(decisions));
+    }
+
+    RoundSummary summary() {
+        List<RoundSummary.KeyEvent> keys = new ArrayList<>();
+        for (MatchEvent e : events) {
+            boolean key = switch (e.type()) {
+                case GOAL, SHOT, SAVE -> true;
+                case INTERCEPTION, TURNOVER -> e.reasonCodes().contains("DANGEROUS_TURNOVER");
+                case PASS -> e.reasonCodes().contains("OFFSIDE_ON_RUN_BEHIND");
+                default -> false;
+            };
+            if (key) {
+                keys.add(new RoundSummary.KeyEvent(e.id(), e.second(), e.type(), e.teamId(), e.actorId(),
+                        e.reasonCodes(), e.reasonCodes().stream().map(ReasonCodes::text).toList()));
+            }
+        }
+        return new RoundSummary(start.roundIndex(), start.simulatedSecond(), endSecond,
+                stats.pair(stats.goals), stats.pair(stats.shots), stats.pair(stats.onTarget),
+                PerTeam.of(r3(stats.chanceQuality[0]), r3(stats.chanceQuality[1])),
+                stats.pair(stats.possession), stats.pair(stats.opponentHalf),
+                stats.pair(stats.passesAttempted), stats.pair(stats.passesCompleted),
+                PerTeam.of(stats.lostByBand[0], stats.lostByBand[1]), List.copyOf(keys));
+    }
+
+    private static final class Stats {
+        final int[] goals = new int[2];
+        final int[] shots = new int[2];
+        final int[] onTarget = new int[2];
+        final double[] chanceQuality = new double[2];
+        final int[] possession = new int[2];
+        final int[] opponentHalf = new int[2];
+        final int[] passesAttempted = new int[2];
+        final int[] passesCompleted = new int[2];
+        final RoundSummary.BandCounts[] lostByBand = {RoundSummary.BandCounts.ZERO, RoundSummary.BandCounts.ZERO};
+
+        PerTeam<Integer> pair(int[] values) {
+            return PerTeam.of(values[0], values[1]);
+        }
+    }
+}
