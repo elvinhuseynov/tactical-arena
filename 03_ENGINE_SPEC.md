@@ -27,7 +27,9 @@ Use a **20-zone logical pitch**, plus normalized coordinates for display and app
 ### Why zones, not hard-coded counter matrices?
 A press alters forward defender locations and available pressure. A direct instruction makes longer passes more likely **when feasible**. The resulting opportunity arises from the available space, footballer ability, defensive recovery and chance quality. No tactic has a guaranteed win against another.
 
-## 3. Canonical TypeScript contract (suggested)
+## 3. Canonical contract (suggested)
+
+> **2026-10-22 (D-023):** the engine is now Java. The canonical contract is the record set in `backend/engine/src/main/java/com/tacticalarena/engine/model`; `simulateRound(MatchState, Map<TeamId, ManagerOrders>, EngineBalanceConfig)` lives in `sim/RoundSimulator`. `packages/contracts` mirrors only the public shapes for the web client. The TypeScript below is kept as the original design sketch.
 ```ts
 type TeamId = 'BLUE' | 'RED';
 type Lane = 'LEFT_WIDE' | 'LEFT_HALF' | 'CENTER' | 'RIGHT_HALF' | 'RIGHT_WIDE';

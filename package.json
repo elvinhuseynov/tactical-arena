@@ -1,15 +1,24 @@
 {
   "name": "tactical-arena",
-  "version": "0.1.0-spike",
+  "version": "0.2.0-spike",
   "private": true,
-  "type": "module",
-  "description": "Tactical Arena — 11v11 deterministic engine starter (Week 1)",
+  "description": "Tactical Arena \u2014 11v11 simultaneous-order football tactics spike",
+  "workspaces": [
+    "apps/web",
+    "packages/contracts"
+  ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "npm run build && node --test tests/*.test.mjs",
-    "fixture": "npm run build && node apps/simulator/fixture.mjs"
+    "dev": "npm run dev -w apps/web",
+    "build": "npm run build -w apps/web",
+    "lint": "npm run lint -w apps/web",
+    "test": "npm run test -w apps/web && npm run test:backend",
+    "test:web": "npm run test -w apps/web",
+    "test:backend": "cd backend && ./gradlew build",
+    "api": "cd backend && ./gradlew :api:bootRun",
+    "match": "sh -c 'cd backend && ./gradlew -q :engine:run --args=\"$*\"' match",
+    "lab": "sh -c 'cd backend && ./gradlew -q :lab:run --args=\"$*\"' lab"
   },
-  "devDependencies": { "typescript": "^5.8.3" },
-  "engines": { "node": ">=20.0.0" }
+  "engines": {
+    "node": ">=20.9.0"
+  }
 }

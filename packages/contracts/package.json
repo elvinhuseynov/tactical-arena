@@ -1,0 +1,9 @@
+{
+  "name": "@tactical-arena/contracts",
+  "version": "0.2.0-spike",
+  "private": true,
+  "description": "TypeScript mirror of the PUBLIC engine/API shapes. The Java records in backend/engine are canonical.",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "types": "./src/index.ts"
+}

@@ -15,3 +15,6 @@ backend/.gradle/
 *.class
 .idea/
 *.iml
+
+# Batch raw data is reproducible from seed + config (see reports/week3/WEEK3_REPORT.md)
+reports/**/games.csv

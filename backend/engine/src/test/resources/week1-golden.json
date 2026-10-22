@@ -1,0 +1,774 @@
+{
+ "rng": {
+  "seed2026": [
+   0.45540769933722913,
+   0.30849614599719644,
+   0.6611574492417276,
+   0.6184752183035016,
+   0.15228010178543627,
+   0.22184331016615033,
+   0.682859911583364,
+   0.8014086990151554,
+   0.29346877010539174,
+   0.042668113484978676
+  ],
+  "seed123": [
+   0.7872516233474016,
+   0.1785435655619949,
+   0.49531551403924823
+  ],
+  "seed0": [
+   0.26642920868471265,
+   0.0003297457005828619,
+   0.2232720274478197
+  ],
+  "seedMax": [
+   0.8964226141106337,
+   0.189478256739676,
+   0.7156526781618595
+  ],
+  "stateAfter123": 1831565936
+ },
+ "fixtures": {
+  "POSSESSION:4-3-3|COUNTER:4-4-2": [
+   {
+    "id": "BLUE-POSSESSION-1",
+    "name": "L. Rami",
+    "position": "GK",
+    "lane": "CENTER",
+    "band": "DEFENSIVE",
+    "x": 550,
+    "y": 5000,
+    "attributes": {
+     "shotStopping": 75,
+     "distribution": 84,
+     "handling": 78
+    }
+   },
+   {
+    "id": "BLUE-POSSESSION-2",
+    "name": "A. Meier",
+    "position": "FB",
+    "lane": "LEFT_WIDE",
+    "band": "DEFENSIVE",
+    "x": 1800,
+    "y": 900,
+    "attributes": {
+     "pace": 73,
+     "passing": 76,
+     "ballControl": 75,
+     "finishing": 43,
+     "defending": 71,
+     "stamina": 81
+    }
+   },
+   {
+    "id": "BLUE-POSSESSION-3",
+    "name": "D. Kovac",
+    "position": "CB",
+    "lane": "LEFT_HALF",
+    "band": "DEFENSIVE",
+    "x": 1800,
+    "y": 3000,
+    "attributes": {
+     "pace": 56,
+     "passing": 72,
+     "ballControl": 68,
+     "finishing": 32,
+     "defending": 81,
+     "stamina": 75
+    }
+   },
+   {
+    "id": "BLUE-POSSESSION-4",
+    "name": "R. Santos",
+    "position": "CB",
+    "lane": "RIGHT_HALF",
+    "band": "DEFENSIVE",
+    "x": 1800,
+    "y": 7000,
+    "attributes": {
+     "pace": 56,
+     "passing": 72,
+     "ballControl": 68,
+     "finishing": 32,
+     "defending": 81,
+     "stamina": 75
+    }
+   },
+   {
+    "id": "BLUE-POSSESSION-5",
+    "name": "T. Moreau",
+    "position": "FB",
+    "lane": "RIGHT_WIDE",
+    "band": "DEFENSIVE",
+    "x": 1800,
+    "y": 9100,
+    "attributes": {
+     "pace": 73,
+     "passing": 76,
+     "ballControl": 75,
+     "finishing": 43,
+     "defending": 71,
+     "stamina": 81
+    }
+   },
+   {
+    "id": "BLUE-POSSESSION-6",
+    "name": "Y. Silva",
+    "position": "CM",
+    "lane": "LEFT_HALF",
+    "band": "BUILDUP",
+    "x": 3850,
+    "y": 3000,
+    "attributes": {
+     "pace": 64,
+     "passing": 88,
+     "ballControl": 86,
+     "finishing": 62,
+     "defending": 62,
+     "stamina": 77
+    }
+   },
+   {
+    "id": "BLUE-POSSESSION-7",
+    "name": "M. Fischer",
+    "position": "CM",
+    "lane": "CENTER",
+    "band": "BUILDUP",
+    "x": 3850,
+    "y": 5000,
+    "attributes": {
+     "pace": 64,
+     "passing": 88,
+     "ballControl": 86,
+     "finishing": 62,
+     "defending": 62,
+     "stamina": 77
+    }
+   },
+   {
+    "id": "BLUE-POSSESSION-8",
+    "name": "K. Park",
+    "position": "CM",
+    "lane": "RIGHT_HALF",
+    "band": "BUILDUP",
+    "x": 3850,
+    "y": 7000,
+    "attributes": {
+     "pace": 64,
+     "passing": 88,
+     "ballControl": 86,
+     "finishing": 62,
+     "defending": 62,
+     "stamina": 77
+    }
+   },
+   {
+    "id": "BLUE-POSSESSION-9",
+    "name": "S. Almeida",
+    "position": "W",
+    "lane": "LEFT_WIDE",
+    "band": "ATTACKING",
+    "x": 6300,
+    "y": 900,
+    "attributes": {
+     "pace": 81,
+     "passing": 74,
+     "ballControl": 86,
+     "finishing": 70,
+     "defending": 37,
+     "stamina": 79
+    }
+   },
+   {
+    "id": "BLUE-POSSESSION-10",
+    "name": "A. Leone",
+    "position": "ST",
+    "lane": "CENTER",
+    "band": "FINAL_THIRD",
+    "x": 8400,
+    "y": 5000,
+    "attributes": {
+     "pace": 75,
+     "passing": 66,
+     "ballControl": 83,
+     "finishing": 81,
+     "defending": 29,
+     "stamina": 75
+    }
+   },
+   {
+    "id": "BLUE-POSSESSION-11",
+    "name": "O. Reyes",
+    "position": "W",
+    "lane": "RIGHT_WIDE",
+    "band": "ATTACKING",
+    "x": 6300,
+    "y": 9100,
+    "attributes": {
+     "pace": 81,
+     "passing": 74,
+     "ballControl": 86,
+     "finishing": 70,
+     "defending": 37,
+     "stamina": 79
+    }
+   },
+   {
+    "id": "RED-COUNTER-1",
+    "name": "J. Hayes",
+    "position": "GK",
+    "lane": "CENTER",
+    "band": "DEFENSIVE",
+    "x": 9450,
+    "y": 5000,
+    "attributes": {
+     "shotStopping": 83,
+     "distribution": 64,
+     "handling": 80
+    }
+   },
+   {
+    "id": "RED-COUNTER-2",
+    "name": "E. Brooks",
+    "position": "FB",
+    "lane": "LEFT_WIDE",
+    "band": "DEFENSIVE",
+    "x": 8200,
+    "y": 9100,
+    "attributes": {
+     "pace": 85,
+     "passing": 64,
+     "ballControl": 64,
+     "finishing": 47,
+     "defending": 73,
+     "stamina": 85
+    }
+   },
+   {
+    "id": "RED-COUNTER-3",
+    "name": "M. Iqbal",
+    "position": "CB",
+    "lane": "LEFT_HALF",
+    "band": "DEFENSIVE",
+    "x": 8200,
+    "y": 7000,
+    "attributes": {
+     "pace": 68,
+     "passing": 60,
+     "ballControl": 57,
+     "finishing": 36,
+     "defending": 83,
+     "stamina": 79
+    }
+   },
+   {
+    "id": "RED-COUNTER-4",
+    "name": "N. Mensah",
+    "position": "CB",
+    "lane": "RIGHT_HALF",
+    "band": "DEFENSIVE",
+    "x": 8200,
+    "y": 3000,
+    "attributes": {
+     "pace": 68,
+     "passing": 60,
+     "ballControl": 57,
+     "finishing": 36,
+     "defending": 83,
+     "stamina": 79
+    }
+   },
+   {
+    "id": "RED-COUNTER-5",
+    "name": "P. Han",
+    "position": "FB",
+    "lane": "RIGHT_WIDE",
+    "band": "DEFENSIVE",
+    "x": 8200,
+    "y": 900,
+    "attributes": {
+     "pace": 85,
+     "passing": 64,
+     "ballControl": 64,
+     "finishing": 47,
+     "defending": 73,
+     "stamina": 85
+    }
+   },
+   {
+    "id": "RED-COUNTER-6",
+    "name": "D. Grant",
+    "position": "W",
+    "lane": "LEFT_WIDE",
+    "band": "BUILDUP",
+    "x": 6150,
+    "y": 9100,
+    "attributes": {
+     "pace": 93,
+     "passing": 62,
+     "ballControl": 75,
+     "finishing": 74,
+     "defending": 39,
+     "stamina": 83
+    }
+   },
+   {
+    "id": "RED-COUNTER-7",
+    "name": "V. Cole",
+    "position": "CM",
+    "lane": "LEFT_HALF",
+    "band": "BUILDUP",
+    "x": 6150,
+    "y": 7000,
+    "attributes": {
+     "pace": 76,
+     "passing": 76,
+     "ballControl": 75,
+     "finishing": 66,
+     "defending": 64,
+     "stamina": 81
+    }
+   },
+   {
+    "id": "RED-COUNTER-8",
+    "name": "A. Vega",
+    "position": "CM",
+    "lane": "RIGHT_HALF",
+    "band": "BUILDUP",
+    "x": 6150,
+    "y": 3000,
+    "attributes": {
+     "pace": 76,
+     "passing": 76,
+     "ballControl": 75,
+     "finishing": 66,
+     "defending": 64,
+     "stamina": 81
+    }
+   },
+   {
+    "id": "RED-COUNTER-9",
+    "name": "C. Ortiz",
+    "position": "W",
+    "lane": "RIGHT_WIDE",
+    "band": "BUILDUP",
+    "x": 6150,
+    "y": 900,
+    "attributes": {
+     "pace": 93,
+     "passing": 62,
+     "ballControl": 75,
+     "finishing": 74,
+     "defending": 39,
+     "stamina": 83
+    }
+   },
+   {
+    "id": "RED-COUNTER-10",
+    "name": "R. Novak",
+    "position": "ST",
+    "lane": "LEFT_HALF",
+    "band": "FINAL_THIRD",
+    "x": 1600,
+    "y": 7000,
+    "attributes": {
+     "pace": 87,
+     "passing": 54,
+     "ballControl": 72,
+     "finishing": 85,
+     "defending": 31,
+     "stamina": 79
+    }
+   },
+   {
+    "id": "RED-COUNTER-11",
+    "name": "F. Bello",
+    "position": "ST",
+    "lane": "RIGHT_HALF",
+    "band": "FINAL_THIRD",
+    "x": 1600,
+    "y": 3000,
+    "attributes": {
+     "pace": 87,
+     "passing": 54,
+     "ballControl": 72,
+     "finishing": 85,
+     "defending": 31,
+     "stamina": 79
+    }
+   }
+  ],
+  "BALANCED:4-2-3-1|POSSESSION:4-3-3": [
+   {
+    "id": "BLUE-BALANCED-1",
+    "name": "N. Grant",
+    "position": "GK",
+    "lane": "CENTER",
+    "band": "DEFENSIVE",
+    "x": 550,
+    "y": 5000,
+    "attributes": {
+     "shotStopping": 80,
+     "distribution": 72,
+     "handling": 79
+    }
+   },
+   {
+    "id": "BLUE-BALANCED-2",
+    "name": "A. Keller",
+    "position": "FB",
+    "lane": "LEFT_WIDE",
+    "band": "DEFENSIVE",
+    "x": 1800,
+    "y": 900,
+    "attributes": {
+     "pace": 77,
+     "passing": 69,
+     "ballControl": 68,
+     "finishing": 46,
+     "defending": 73,
+     "stamina": 81
+    }
+   },
+   {
+    "id": "BLUE-BALANCED-3",
+    "name": "S. Mendes",
+    "position": "CB",
+    "lane": "LEFT_HALF",
+    "band": "DEFENSIVE",
+    "x": 1800,
+    "y": 3000,
+    "attributes": {
+     "pace": 60,
+     "passing": 65,
+     "ballControl": 61,
+     "finishing": 35,
+     "defending": 83,
+     "stamina": 75
+    }
+   },
+   {
+    "id": "BLUE-BALANCED-4",
+    "name": "D. Fischer",
+    "position": "CB",
+    "lane": "RIGHT_HALF",
+    "band": "DEFENSIVE",
+    "x": 1800,
+    "y": 7000,
+    "attributes": {
+     "pace": 60,
+     "passing": 65,
+     "ballControl": 61,
+     "finishing": 35,
+     "defending": 83,
+     "stamina": 75
+    }
+   },
+   {
+    "id": "BLUE-BALANCED-5",
+    "name": "M. Duarte",
+    "position": "FB",
+    "lane": "RIGHT_WIDE",
+    "band": "DEFENSIVE",
+    "x": 1800,
+    "y": 9100,
+    "attributes": {
+     "pace": 77,
+     "passing": 69,
+     "ballControl": 68,
+     "finishing": 46,
+     "defending": 73,
+     "stamina": 81
+    }
+   },
+   {
+    "id": "BLUE-BALANCED-6",
+    "name": "I. Rahman",
+    "position": "DM",
+    "lane": "LEFT_HALF",
+    "band": "BUILDUP",
+    "x": 3850,
+    "y": 3000,
+    "attributes": {
+     "pace": 67,
+     "passing": 81,
+     "ballControl": 78,
+     "finishing": 53,
+     "defending": 79,
+     "stamina": 79
+    }
+   },
+   {
+    "id": "BLUE-BALANCED-7",
+    "name": "L. Novak",
+    "position": "DM",
+    "lane": "RIGHT_HALF",
+    "band": "BUILDUP",
+    "x": 3850,
+    "y": 7000,
+    "attributes": {
+     "pace": 67,
+     "passing": 81,
+     "ballControl": 78,
+     "finishing": 53,
+     "defending": 79,
+     "stamina": 79
+    }
+   },
+   {
+    "id": "BLUE-BALANCED-8",
+    "name": "F. Costa",
+    "position": "W",
+    "lane": "LEFT_WIDE",
+    "band": "ATTACKING",
+    "x": 6300,
+    "y": 900,
+    "attributes": {
+     "pace": 85,
+     "passing": 67,
+     "ballControl": 79,
+     "finishing": 73,
+     "defending": 39,
+     "stamina": 79
+    }
+   },
+   {
+    "id": "BLUE-BALANCED-9",
+    "name": "P. Hale",
+    "position": "AM",
+    "lane": "CENTER",
+    "band": "ATTACKING",
+    "x": 6300,
+    "y": 5000,
+    "attributes": {
+     "pace": 73,
+     "passing": 82,
+     "ballControl": 85,
+     "finishing": 72,
+     "defending": 40,
+     "stamina": 73
+    }
+   },
+   {
+    "id": "BLUE-BALANCED-10",
+    "name": "C. Moreno",
+    "position": "W",
+    "lane": "RIGHT_WIDE",
+    "band": "ATTACKING",
+    "x": 6300,
+    "y": 9100,
+    "attributes": {
+     "pace": 85,
+     "passing": 67,
+     "ballControl": 79,
+     "finishing": 73,
+     "defending": 39,
+     "stamina": 79
+    }
+   },
+   {
+    "id": "BLUE-BALANCED-11",
+    "name": "R. Vale",
+    "position": "ST",
+    "lane": "CENTER",
+    "band": "FINAL_THIRD",
+    "x": 8400,
+    "y": 5000,
+    "attributes": {
+     "pace": 79,
+     "passing": 59,
+     "ballControl": 76,
+     "finishing": 84,
+     "defending": 31,
+     "stamina": 75
+    }
+   },
+   {
+    "id": "RED-POSSESSION-1",
+    "name": "L. Rami",
+    "position": "GK",
+    "lane": "CENTER",
+    "band": "DEFENSIVE",
+    "x": 9450,
+    "y": 5000,
+    "attributes": {
+     "shotStopping": 75,
+     "distribution": 84,
+     "handling": 78
+    }
+   },
+   {
+    "id": "RED-POSSESSION-2",
+    "name": "A. Meier",
+    "position": "FB",
+    "lane": "LEFT_WIDE",
+    "band": "DEFENSIVE",
+    "x": 8200,
+    "y": 9100,
+    "attributes": {
+     "pace": 73,
+     "passing": 76,
+     "ballControl": 75,
+     "finishing": 43,
+     "defending": 71,
+     "stamina": 81
+    }
+   },
+   {
+    "id": "RED-POSSESSION-3",
+    "name": "D. Kovac",
+    "position": "CB",
+    "lane": "LEFT_HALF",
+    "band": "DEFENSIVE",
+    "x": 8200,
+    "y": 7000,
+    "attributes": {
+     "pace": 56,
+     "passing": 72,
+     "ballControl": 68,
+     "finishing": 32,
+     "defending": 81,
+     "stamina": 75
+    }
+   },
+   {
+    "id": "RED-POSSESSION-4",
+    "name": "R. Santos",
+    "position": "CB",
+    "lane": "RIGHT_HALF",
+    "band": "DEFENSIVE",
+    "x": 8200,
+    "y": 3000,
+    "attributes": {
+     "pace": 56,
+     "passing": 72,
+     "ballControl": 68,
+     "finishing": 32,
+     "defending": 81,
+     "stamina": 75
+    }
+   },
+   {
+    "id": "RED-POSSESSION-5",
+    "name": "T. Moreau",
+    "position": "FB",
+    "lane": "RIGHT_WIDE",
+    "band": "DEFENSIVE",
+    "x": 8200,
+    "y": 900,
+    "attributes": {
+     "pace": 73,
+     "passing": 76,
+     "ballControl": 75,
+     "finishing": 43,
+     "defending": 71,
+     "stamina": 81
+    }
+   },
+   {
+    "id": "RED-POSSESSION-6",
+    "name": "Y. Silva",
+    "position": "CM",
+    "lane": "LEFT_HALF",
+    "band": "BUILDUP",
+    "x": 6150,
+    "y": 7000,
+    "attributes": {
+     "pace": 64,
+     "passing": 88,
+     "ballControl": 86,
+     "finishing": 62,
+     "defending": 62,
+     "stamina": 77
+    }
+   },
+   {
+    "id": "RED-POSSESSION-7",
+    "name": "M. Fischer",
+    "position": "CM",
+    "lane": "CENTER",
+    "band": "BUILDUP",
+    "x": 6150,
+    "y": 5000,
+    "attributes": {
+     "pace": 64,
+     "passing": 88,
+     "ballControl": 86,
+     "finishing": 62,
+     "defending": 62,
+     "stamina": 77
+    }
+   },
+   {
+    "id": "RED-POSSESSION-8",
+    "name": "K. Park",
+    "position": "CM",
+    "lane": "RIGHT_HALF",
+    "band": "BUILDUP",
+    "x": 6150,
+    "y": 3000,
+    "attributes": {
+     "pace": 64,
+     "passing": 88,
+     "ballControl": 86,
+     "finishing": 62,
+     "defending": 62,
+     "stamina": 77
+    }
+   },
+   {
+    "id": "RED-POSSESSION-9",
+    "name": "S. Almeida",
+    "position": "W",
+    "lane": "LEFT_WIDE",
+    "band": "ATTACKING",
+    "x": 3700,
+    "y": 9100,
+    "attributes": {
+     "pace": 81,
+     "passing": 74,
+     "ballControl": 86,
+     "finishing": 70,
+     "defending": 37,
+     "stamina": 79
+    }
+   },
+   {
+    "id": "RED-POSSESSION-10",
+    "name": "A. Leone",
+    "position": "ST",
+    "lane": "CENTER",
+    "band": "FINAL_THIRD",
+    "x": 1600,
+    "y": 5000,
+    "attributes": {
+     "pace": 75,
+     "passing": 66,
+     "ballControl": 83,
+     "finishing": 81,
+     "defending": 29,
+     "stamina": 75
+    }
+   },
+   {
+    "id": "RED-POSSESSION-11",
+    "name": "O. Reyes",
+    "position": "W",
+    "lane": "RIGHT_WIDE",
+    "band": "ATTACKING",
+    "x": 3700,
+    "y": 900,
+    "attributes": {
+     "pace": 81,
+     "passing": 74,
+     "ballControl": 86,
+     "finishing": 70,
+     "defending": 37,
+     "stamina": 79
+    }
+   }
+  ]
+ }
+}
