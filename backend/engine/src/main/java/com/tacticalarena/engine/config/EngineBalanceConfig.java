@@ -21,7 +21,8 @@ public record EngineBalanceConfig(
         Stamina stamina,
         Offside offside,
         Timing timing,
-        KeeperProxies keeperProxies) {
+        KeeperProxies keeperProxies,
+        Outlets outlets) {
 
     /**
      * @param postureShift      team-frame x shift of the outfield block for LOW / HIGH posture (MID = 0)
@@ -44,6 +45,13 @@ public record EngineBalanceConfig(
      * @param compactLow         out of possession, the gap from the defensive line to each line ahead of it is
      *                           scaled by this (LOW / MID / HIGH): deeper blocks are also more compact
      * @param transitionDelaySeconds reaction time of the side that has just lost the ball before it re-organises
+     * @param counterCommitUnits in the regain window, COUNTER pushes full-backs and central midfielders this far forward
+     * @param restDefenceMaxX    in the regain window, SECURE keeps defenders at most this far up (rest defence)...
+     * @param restMidfieldMaxX   ...and central/holding midfielders at most this far up
+     * @param outletMinX         out of possession, strikers never drop deeper than this (the team's outlet)
+     * @param lateRunMaxX        with the ball in the final third, the nearest CM/AM runs into the box up to this depth
+     * @param forwardFollowLow   share of the ball-follow applied when the ball is in the opponent's half, by posture
+     *                           (LOW / MID / HIGH): only pressing teams push the whole block up
      */
     public record Movement(int postureShiftLow, int postureShiftHigh, double ballFollowX, double ballSideShiftY,
                            double widthNarrow, double widthBalanced, double widthWide, int focusShiftY,
@@ -52,28 +60,32 @@ public record EngineBalanceConfig(
                            double movementEfficiency, double strikerCentralPull, double postureInPossession,
                            int blockShiftOutOfPossession, double ballFollowOutOfPossession, int minDefensiveDepth,
                            int supportRunGap, double wingerInsidePull, double ownThirdSqueeze,
-                           double compactLow, double compactMid, double compactHigh, double transitionDelaySeconds) {
+                           double compactLow, double compactMid, double compactHigh, double transitionDelaySeconds,
+                           int counterCommitUnits, int restDefenceMaxX, int restMidfieldMaxX, int outletMinX,
+                           int lateRunMaxX, double forwardFollowLow, double forwardFollowMid, double forwardFollowHigh) {
     }
 
     /**
      * Number of players who close down the ball, by posture, depending on which half the ball is in. With the ball
      * inside {@code ownThirdDepth} of their own goal at least {@code ownThirdPressers} engage it, and other
-     * outfielders mark goal-side of any attacker within {@code ownThirdMarkingMeters}.
+     * outfielders mark goal-side of any attacker within {@code ownThirdMarkingMeters}. Elsewhere, free defenders shift
+     * {@code zonalMarkPull} of the way toward goal-side of the nearest attacker within {@code zonalMarkMeters}.
      */
     public record Pressing(int lowOwnHalf, int lowOppHalf, int midOwnHalf, int midOppHalf, int highOwnHalf,
                            int highOppHalf, double radiusMeters, int ownThirdDepth, int ownThirdPressers,
-                           double ownThirdMarkingMeters) {
+                           double ownThirdMarkingMeters, double zonalMarkMeters, double zonalMarkPull) {
     }
 
     /**
      * Softmax utility weights for choosing an intention. They shape what a player <em>tries</em>; success is
-     * resolved separately.
+     * resolved separately. {@code lossCost} × (1 − success) × closeness of the likely loss point to the player's own
+     * goal (within {@code lossCostDepth}) makes risky play near the own goal unattractive.
      */
     public record Choice(double temperature, double progressPer10m, double safety, double danger,
                          double lengthPenaltyPer10m, double preferredLengthShortM, double preferredLengthMixedM,
                          double preferredLengthDirectM, double focusLane, double regainWindowSeconds,
                          double counterProgressBoost, double secureSafetyBoost, double shotBias, double shotWeight,
-                         double targetDefender, double clearanceBias) {
+                         double targetDefender, double clearanceBias, double lossCost, int lossCostDepth) {
     }
 
     /**
@@ -111,14 +123,26 @@ public record EngineBalanceConfig(
                           double fatigueMaxPenalty, int tiringThreshold) {
     }
 
-    /** Coarse offside approximation (D-028): line = second-last defender; runs carry timing jitter. */
-    public record Offside(int toleranceUnits, int runTimingJitterUnits) {
+    /**
+     * Coarse offside approximation (D-028): line = second-last defender; runs carry timing jitter. Runners up to
+     * {@code runCheckUnits} beyond the line can still be played in behind (they check their run).
+     */
+    public record Offside(int toleranceUnits, int runTimingJitterUnits, int runCheckUnits) {
     }
 
     /** Simulated seconds consumed by each action or restart. */
     public record Timing(int shortPass, int progressivePass, int longPass, int switchPass, int throughBall,
                          int clearance, int carryAdvance, int carryRetain, int shot, int goalRestart,
-                         int goalKick, int keeperHold, int offsideRestart) {
+                         int goalKick, int keeperHold, int offsideRestart, int throwIn) {
+    }
+
+    /**
+     * Ways out of pressure (D-052): long clearances aim at the most advanced forward within {@code outletMaxMeters},
+     * whose duel adds {@code duelSkill} × (ball control − marker's defending)/20; clearing into touch succeeds with
+     * logistic({@code touchBias} − {@code touchPressure} × pressure) and gives the opponent a throw-in.
+     */
+    public record Outlets(double outletMaxMeters, double duelSkill, double touchBias, double touchPressure,
+                          double touchUtility) {
     }
 
     /** Goalkeepers have no outfield ratings; these stand in when a keeper must run, shoot or pace. */
@@ -127,17 +151,18 @@ public record EngineBalanceConfig(
 
     public static EngineBalanceConfig defaults() {
         return new EngineBalanceConfig(
-                "balance-0.3.0-unvalidated",
-                new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.6, 0.8, 0.95, 2.0),
-                new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0),
-                new Choice(0.55, 0.5, 1.6, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.8, 0.8, -1.65, 8.0, 0.35, -1.0),
+                "balance-0.4.0-unvalidated",
+                new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.6, 0.8, 0.95, 2.0, 1200, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0),
+                new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6),
+                new Choice(0.55, 0.5, 1.6, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.8, 0.8, -1.65, 8.0, 0.35, -1.0, 3.0, 3500),
                 new Passing(50, 3.7, 0.6, 0.6, 0.55, 0.9, 4.0, 0.3, 0.5, 30, 800, 4000, 0.6, 1500, 0.08, 7.0, 0.8, 1800),
                 new Carrying(900, -400, 0.6, 0.5, 0.4, 1.1),
                 new Shooting(30, 7000, 1.5, 0.15, 0.5, 0.4, 0.35, 0.3, 0.4, 0.8, 0.4, 2.0, 0.4),
                 new Stamina(0.45, 0.22, 2.0, 1.3, 0.6, 0.3, 0.6, 0.25, 4000),
-                new Offside(100, 250),
-                new Timing(3, 4, 5, 5, 5, 4, 4, 3, 3, 60, 25, 7, 15),
-                new KeeperProxies(50, 20, 70));
+                new Offside(100, 200, 100),
+                new Timing(3, 4, 5, 5, 5, 4, 4, 3, 3, 60, 25, 7, 15, 12),
+                new KeeperProxies(50, 20, 70),
+                new Outlets(60, 0.4, 2.0, 0.5, -0.3));
     }
 
     /** SHA-256 over the canonical record rendering; attached to every round audit (spec §1.8). */

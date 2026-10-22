@@ -53,15 +53,23 @@
 | D-047 | 2 s reaction delay for the side that has just lost the ball | PROPOSED | Instant counter-pressing over-rewarded pressing near goal |
 | D-048 | Role tendencies: strikers ignore attack focus; CM/AM support 8 m behind the ball in the attacking half; wingers move 40% toward the box when the ball is in the final third | PROPOSED | Focus dragged strikers wide; shots were ~95% strikers |
 | D-049 | Passing/offside retune: long passes −0.55 logit per 10 m (bias raised), run-timing jitter 2.5 m, DIRECT runners 1.2 m short of the line | PROPOSED | DIRECT was nearly free; 17 offsides/game under DIRECT |
+| D-050 | First-half kickoff is a coin toss from the fixture seed (MurmurHash3 finaliser), not always BLUE | PROPOSED | Removes a fixed side asymmetry (Week 3 D7); Mulberry32's first output was correlated across nearby seeds |
+| D-051 | After-regain changes shape for 12 s: COUNTER pushes full-backs and CM/DM 12.6 m forward; SECURE keeps the back line ≤ 31 m and CM/DM ≤ 47 m (rest defence) | PROPOSED (owner chose this direction, 2026-10-22) | SECURE previously bought no defensive security (Week 3 D2) |
+| D-052 | Outlets: strikers hold ≥ 48 m out of possession; clearances aim at the most advanced forward within 60 m with a ball-control vs defending duel; under pressure in the own third a team may clear into touch (throw-in, 12 s); clearances are scored with the same progress/risk terms as passes | PROPOSED (owner chose this direction, 2026-10-22) | Deep regains had no way out (Week 3 D1) |
+| D-053 | Defending block follows the ball forward only by posture (LOW 0, MID 0.4, HIGH 1.0); outside the own third, free defenders lean 60% toward goal-side of the nearest attacker *in front of them* within 10 m | PROPOSED | MID blocks pushed into the opponent's box; receivers between the lines were never engaged |
+| D-054 | Choice model adds a loss cost: −3.0 × (1 − success) × closeness of the likely loss point to the own goal (within 37 m) | PROPOSED | Players treated an interception at their own box like one at midfield |
+| D-055 | Squad modifiers rebalanced: POSSESSION pace −4, passing +5, control +5, finishing −3, defending −2; COUNTER pace +8, passing −2, control −1, finishing +2, defending +3, stamina +4 | PROPOSED | Measured equal within ±0.013 points share (600 pairs); Week 3 D3. Week 1 golden test now checks attributes for BALANCED players and keepers only |
+| D-056 | Late runs: with the ball in the final third the nearest CM/AM runs to 12.6 m from goal | PROPOSED | Shots were ~89% strikers (Week 3 D6) |
+| D-057 | Offside retune: runners up to 1 m beyond the line can still be played in behind (they check the run); timing jitter 2 m | PROPOSED | Without it DIRECT's runners on the line were filtered out and DIRECT played fewer through balls than SHORT |
 
-### D-032 note — exactly how each control acts (balance `balance-0.3.0-unvalidated`)
+### D-032 note — exactly how each control acts (balance `balance-0.4.0-unvalidated`)
 | Control | Movement / positioning effect | Choice-preference effect |
 |---|---|---|
 | Buildup | Runners hold 9.5 / 4.2 / 1.3 m short of the opponent line (SHORT / MIXED / DIRECT) | Preferred pass length 10 / 16 / 28 m |
-| Defensive posture | Out of possession: block shifted −9.4 / 0 / +9.4 m from the D-042 base and compacted ×0.6 / 0.8 / 0.95; ×0.3 of the shift in possession; pressers 1-0 / 2-1 / 2-2 (own half – opponent half), at least 3 in the own third | — |
+| Defensive posture | Out of possession: block shifted −9.4 / 0 / +9.4 m from the D-042 base, compacted ×0.6 / 0.8 / 0.95, follows the ball into the opponent half ×0 / 0.4 / 1.0; ×0.3 of the shift in possession; pressers 1-0 / 2-1 / 2-2 (own half – opponent half), at least 3 in the own third | — |
 | Attacking focus | Off-ball midfielders/wingers shift ±7.5 m laterally, or squeeze toward the centre (×0.75); strikers unaffected | +0.4 utility for receivers in the focus lanes |
 | Defensive width | Out-of-possession lateral spread ×0.65 / 0.8 / 0.95 | — |
-| After regain | — | For 12 s after winning the ball: progress ×1.8 (COUNTER) or safety ×1.8 (SECURE) |
+| After regain | For 12 s: COUNTER pushes full-backs and CM/DM 12.6 m forward; SECURE holds the back line ≤ 31 m and CM/DM ≤ 47 m | For 12 s after winning the ball: progress ×1.8 (COUNTER) or safety ×1.8 (SECURE) |
 | Mark player | Nearest outfielder shadows the target goal-side and sprints | — |
 | Target defender | Runners drift halfway toward the target's channel | +0.35 utility for passes into his area |
 
@@ -76,11 +84,13 @@ Each effect is checked by a controlled experiment in `TacticalBehaviourTest` (ne
 - Shots: one probability per attempt; no blocks, deflections or set-piece shots; rebounds go to whoever arrives first.
 - Keepers have no outfield ratings; fixed proxies (pace 50, finishing 20, stamina 70) are in the config.
 - Carries are ~9.5 m steps (≈ 380 per match in 0.3.0); possession changes ≈ 280 per match.
-- No out-balls to a target forward, keeper distribution choice or clearances into touch — the main reason LOW is dominated (Week 3 defect D1).
+- Outlets are approximate (D-052): one-step long ball to the most advanced forward, clearance into touch; no corners, free kicks other than offside, or aerial-specific ratings.
 
 ### Calibration snapshots — exploratory, NOT validation
 
-**balance-0.3.0** (current): mirrored BALANCED 4-3-3, 200 matches → 2.13 goals, 21.4 shots, 0.099 chance quality/shot, 83.5% pass completion, 4.0 offsides per match. Full Week 3 results, defects D1–D8 and reproduction steps: [reports/week3/WEEK3_REPORT.md](reports/week3/WEEK3_REPORT.md).
+**balance-0.4.0** (current): mirrored BALANCED 4-3-3 → 2.2 goals, ~25 shots, 83% pass completion, 3.6 offsides per match; 65% of goals come from possessions won in the opponent's defensive third (main open defect). See [reports/week3/ITERATION_1_BALANCE_0.4.0.md](reports/week3/ITERATION_1_BALANCE_0.4.0.md).
+
+**balance-0.3.0** (superseded): mirrored BALANCED 4-3-3, 200 matches → 2.13 goals, 21.4 shots, 0.099 chance quality/shot, 83.5% pass completion, 4.0 offsides per match. Full Week 3 results, defects D1–D8 and reproduction steps: [reports/week3/WEEK3_REPORT.md](reports/week3/WEEK3_REPORT.md).
 
 **balance-0.2.0** (Week 2, superseded):
 100 headless matches per row, static default orders, `balance-0.2.0-unvalidated` (W/D/L is from BLUE's side):

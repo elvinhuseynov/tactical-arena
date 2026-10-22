@@ -19,15 +19,15 @@ import java.util.Optional;
 public final class ObservationalCounterPolicy implements Policy {
     private static final int WINDOW = 2;
     // Perception scales, set at the midpoints of what each opponent setting looks like against a passive side
-    // under balance-0.3.0 (a human learns these by watching). They are judgement thresholds, not engine rules.
-    private static final double LOW_LINE_M = 22;
-    private static final double HIGH_LINE_M = 31;
-    private static final double HIGH_PRESSURE = 1.2;
-    private static final double SHORT_PASSING_M = 19.6;
-    private static final double LONG_PASSING_M = 24;
-    private static final double FLANK_SHARE = 0.34;
-    private static final double CENTRAL_SHARE = 0.56;
-    private static final double WIDE_SHARE = 0.62;
+    // under balance-0.4.0 (a human learns these by watching). They are judgement thresholds, not engine rules.
+    private static final double LOW_LINE_M = 19.3;
+    private static final double HIGH_LINE_M = 29.5;
+    private static final double HIGH_PRESSURE = 1.14;
+    private static final double SHORT_PASSING_M = 20.7;
+    private static final double LONG_PASSING_M = 25.4;
+    private static final double FLANK_SHARE = 0.30;
+    private static final double CENTRAL_SHARE = 0.58;
+    private static final double WIDE_SHARE = 0.50;
 
     @Override
     public String name() {

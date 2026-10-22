@@ -15,6 +15,11 @@ final class Models {
         return 1 / (1 + StrictMath.exp(-z));
     }
 
+    static double logit(double p) {
+        double q = Math.max(1e-9, Math.min(1 - 1e-9, p));
+        return StrictMath.log(q / (1 - q));
+    }
+
     /** Rating centred at 60 and scaled per 20 points, after fatigue. */
     static double skill(double rating, double fitness) {
         return (rating * fitness - 60) / 20.0;

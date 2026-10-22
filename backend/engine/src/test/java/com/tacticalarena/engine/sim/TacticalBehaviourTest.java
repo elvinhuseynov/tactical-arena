@@ -110,10 +110,18 @@ class TacticalBehaviourTest {
         double directLen = average(s -> run(s, TeamId.BLUE, t -> Matches.buildUp(t, BuildUp.DIRECT)), length);
         assertTrue(directLen > shortLen + 3, "DIRECT " + directLen + "m vs SHORT " + shortLen + "m");
 
+        // Runs in behind are rarer events, so measure them over full matches.
         Function<List<RoundResult>, Double> through = rounds -> (double) events(rounds, TeamId.BLUE, EventType.PASS)
                 .stream().filter(e -> "THROUGH".equals(e.evidence().get("passType"))).count();
-        double shortThrough = average(s -> run(s, TeamId.BLUE, t -> Matches.buildUp(t, BuildUp.SHORT)), through);
-        double directThrough = average(s -> run(s, TeamId.BLUE, t -> Matches.buildUp(t, BuildUp.DIRECT)), through);
+        double shortThrough = 0;
+        double directThrough = 0;
+        for (long seed = 1; seed <= 12; seed++) {
+            MatchState start = Matches.mirroredFixture(seed);
+            shortThrough += through.apply(Matches.play(start, Matches.withTactics(start, TeamId.BLUE,
+                    t -> Matches.buildUp(t, BuildUp.SHORT)), MatchState.ROUNDS));
+            directThrough += through.apply(Matches.play(start, Matches.withTactics(start, TeamId.BLUE,
+                    t -> Matches.buildUp(t, BuildUp.DIRECT)), MatchState.ROUNDS));
+        }
         assertTrue(directThrough > shortThrough, "DIRECT through balls " + directThrough + " vs SHORT " + shortThrough);
     }
 

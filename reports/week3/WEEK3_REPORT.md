@@ -1,6 +1,6 @@
 # Week 3 — Balance and skill-expression experiments
 
-**Status:** awaiting project-owner review. **Engine** `0.3.0-zone-v0`, **balance** `balance-0.3.0-unvalidated` (config hash `abfbfaec4d7ce882…`). Date 2026-10-22.
+**Status:** superseded in part by [ITERATION_1_BALANCE_0.4.0.md](ITERATION_1_BALANCE_0.4.0.md) (D3 and D7 fixed; D1, D2, D4, D5 and D6 still open, with a unifying diagnosis). Original status: awaiting project-owner review. **Engine** `0.3.0-zone-v0`, **balance** `balance-0.3.0-unvalidated` (config hash `abfbfaec4d7ce882…`). Date 2026-10-22.
 
 This is exploratory evidence from bots, not human playtesting. Nothing here validates football realism or market interest.
 

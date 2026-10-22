@@ -58,7 +58,7 @@ final class Sim {
     private final List<ReplayFrame> frames = new ArrayList<>();
     private final Stats stats = new Stats();
 
-    private enum Restart { NONE, GOAL, GOAL_KICK, KEEPER_HOLD, OFFSIDE }
+    private enum Restart { NONE, GOAL, GOAL_KICK, KEEPER_HOLD, OFFSIDE, THROW_IN }
 
     Sim(MatchState state, PerTeam<ManagerOrders> orders, EngineBalanceConfig config) {
         this.config = config;
@@ -229,7 +229,7 @@ final class Sim {
             case PASS_LONG -> tm.longPass();
             case PASS_SWITCH -> tm.switchPass();
             case THROUGH_BALL -> tm.throughBall();
-            case CLEARANCE -> tm.clearance();
+            case CLEARANCE, CLEAR_TO_TOUCH -> tm.clearance();
             case CARRY_ADVANCE -> tm.carryAdvance();
             case CARRY_RETAIN -> tm.carryRetain();
             case SHOT -> tm.shot();
@@ -272,6 +272,7 @@ final class Sim {
             case SHOT -> shoot(h, o, roll);
             case CARRY_ADVANCE, CARRY_RETAIN -> carry(h, o, roll);
             case CLEARANCE -> clearance(h, o, roll);
+            case CLEAR_TO_TOUCH -> clearToTouch(h, o, roll);
             default -> pass(h, o, roll);
         };
     }
@@ -345,15 +346,32 @@ final class Sim {
         SortedMap<String, Object> e = passEvidence(h, o);
         boolean won = roll < o.success();
         e.put("completed", won);
-        String passId = emit(EventType.PASS, h.team, h, null, point(h.x, h.y), point(o.toX(), o.toY()), null, e);
+        e.put("outlet", o.receiver() != null);
+        String passId = emit(EventType.PASS, h.team, h, o.receiver(), point(h.x, h.y), point(o.toX(), o.toY()), null, e);
         if (won) {
             stats.passesCompleted[h.team.ordinal()]++;
-            Body r = fastestTo(h.team, o.toX(), o.toY());
+            Body r = o.receiver() != null ? o.receiver() : fastestTo(h.team, o.toX(), o.toY());
             giveBall(r, o.toX(), o.toY());
         } else {
             changePossession(EventType.TURNOVER, fastestTo(h.team.opponent(), o.toX(), o.toY()), o.toX(), o.toY(), passId);
         }
         return Restart.NONE;
+    }
+
+    private Restart clearToTouch(Body h, Option o, double roll) {
+        SortedMap<String, Object> e = passEvidence(h, o);
+        boolean out = roll < o.success();
+        e.put("completed", out);
+        e.put("outOfPlay", out);
+        String passId = emit(EventType.PASS, h.team, h, null, point(h.x, h.y), point(o.toX(), o.toY()), null, e);
+        if (!out) {
+            // Blocked: the ball stays loose where it was struck.
+            looseBall(h.team, h.x, h.y, passId);
+            return Restart.NONE;
+        }
+        Body taker = Positioning.nearest(team(h.team.opponent()).stream().filter(b -> !b.keeper()).toList(), o.toX(), o.toY());
+        giveBall(taker, o.toX(), Pitch.clamp(o.toY(), 50, Pitch.SIZE - 50));
+        return Restart.THROW_IN;
     }
 
     private Restart carry(Body h, Option o, double roll) {
@@ -496,6 +514,10 @@ final class Sim {
                 advance(tm.goalKick(), defending, ballX);
             }
             case KEEPER_HOLD -> advance(tm.keeperHold(), possession, ballX);
+            case THROW_IN -> {
+                restartEvent("THROW_IN", holder);
+                advance(tm.throwIn(), possession, ballX);
+            }
             case OFFSIDE -> {
                 restartEvent("OFFSIDE_FREE_KICK", holder);
                 advance(tm.offsideRestart(), possession, ballX);

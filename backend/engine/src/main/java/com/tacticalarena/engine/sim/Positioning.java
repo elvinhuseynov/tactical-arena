@@ -51,6 +51,11 @@ final class Positioning {
             case MID -> 0;
             case HIGH -> m.postureShiftHigh();
         };
+        double forwardFollow = switch (tactics.defensivePosture()) {
+            case LOW -> m.forwardFollowLow();
+            case MID -> m.forwardFollowMid();
+            case HIGH -> m.forwardFollowHigh();
+        };
         double width = switch (tactics.defensiveWidth()) {
             case NARROW -> m.widthNarrow();
             case BALANCED -> m.widthBalanced();
@@ -61,6 +66,10 @@ final class Positioning {
             case MIXED -> m.runnerLineOffsetMixed();
             case DIRECT -> m.runnerLineOffsetDirect();
         };
+        boolean inRegainWindow = inPossession && sim.secondsSinceRegain(team) <= sim.config.choice().regainWindowSeconds();
+        Body lateRunner = !inPossession || ballRx < 7400 ? null : nearest(sim.team(team).stream()
+                .filter(b -> b != sim.holder && (b.position() == Position.CM || b.position() == Position.AM)).toList(),
+                sim.ballX, sim.ballY);
         Body targetDefender = orders.targetedOrder() instanceof TargetedOrder.TargetDefender td
                 ? sim.body(td.targetOpponentPlayerId()) : null;
 
@@ -90,7 +99,21 @@ final class Positioning {
                     if ((pos == Position.CM || pos == Position.AM) && ballRx > Pitch.SIZE / 2.0) {
                         rx = Math.max(rx, ballRx - m.supportRunGap());
                     }
+                    if (b == lateRunner) {
+                        rx = m.lateRunMaxX();
+                        ry = 5000 + (ry - 5000) * 0.5;
+                    }
                     if (pos == Position.W && ballRx >= 7400) ry = ry + (5000 - ry) * m.wingerInsidePull();
+                    if (inRegainWindow) {
+                        boolean central = pos == Position.CM || pos == Position.DM;
+                        if (tactics.afterRegain() == TeamTactics.AfterRegain.COUNTER) {
+                            if (pos == Position.FB || central) rx += m.counterCommitUnits();
+                        } else if (pos.isDefender()) {
+                            rx = Math.min(rx, m.restDefenceMaxX());
+                        } else if (central) {
+                            rx = Math.min(rx, m.restMidfieldMaxX());
+                        }
+                    }
                     if (pos.isRunner()) {
                         rx = line + runnerOffset;
                         if (targetDefender != null) ry += 0.5 * (Pitch.rel(team, targetDefender.y) - ry);
@@ -103,8 +126,10 @@ final class Positioning {
                         case HIGH -> m.compactHigh();
                     };
                     double lineX = Formations.DEFENSIVE_LINE_X + (slot.x() - Formations.DEFENSIVE_LINE_X) * compact;
-                    rx = Math.max(lineX + m.blockShiftOutOfPossession() + posture
-                            + m.ballFollowOutOfPossession() * (ballRx - 5000), m.minDefensiveDepth());
+                    double follow = m.ballFollowOutOfPossession() * (ballRx - 5000);
+                    if (follow > 0) follow *= forwardFollow;
+                    rx = Math.max(lineX + m.blockShiftOutOfPossession() + posture + follow, m.minDefensiveDepth());
+                    if (b.position() == Position.ST) rx = Math.max(rx, m.outletMinX());
                     double squeeze = 1 - m.ownThirdSqueeze() * Pitch.clamp((3000 - ballRx) / 3000, 0, 1);
                     ry = 5000 + (slot.y() - 5000) * width * squeeze + m.ballSideShiftY() * (ballRy - 5000);
                 }
@@ -150,15 +175,24 @@ final class Positioning {
             presser.targetY = sim.ballY;
             presser.sprinting = true;
         }
-        if (!ownThird) return;
-        // Defending the box: each remaining outfielder picks up the nearest unmarked attacker close to them.
+        // Engage receivers: in the own third free outfielders mark goal-side; elsewhere they lean toward the nearest
+        // attacker in their zone, so a denser block covers more receivers.
+        double radius = ownThird ? p.ownThirdMarkingMeters() : p.zonalMarkMeters();
+        double pull = ownThird ? 1.0 : p.zonalMarkPull();
         List<Body> attackers = new ArrayList<>(sim.team(team.opponent()).stream()
-                .filter(a -> !a.keeper() && a != sim.holder && Pitch.rel(team, a.x) < p.ownThirdDepth() + 700).toList());
+                .filter(a -> !a.keeper() && a != sim.holder).toList());
         for (Body d : outfield) {
-            Body a = nearest(attackers, d.x, d.y);
-            if (a == null || Pitch.meters(a.x, a.y, d.x, d.y) > p.ownThirdMarkingMeters()) continue;
+            // Outside the own third the back line holds its line: only attackers in front of a zone are engaged.
+            Body a = nearest(attackers.stream().filter(x -> ownThird
+                    || Pitch.rel(team, x.x) > Pitch.rel(team, d.targetX) + 200).toList(), d.targetX, d.targetY);
+            if (a == null || Pitch.meters(a.x, a.y, d.targetX, d.targetY) > radius) continue;
             attackers.remove(a);
+            double zoneX = d.targetX;
+            double zoneY = d.targetY;
             goalSideOf(team, d, a);
+            d.targetX = zoneX + (d.targetX - zoneX) * pull;
+            d.targetY = zoneY + (d.targetY - zoneY) * pull;
+            d.sprinting = ownThird;
         }
     }
 

@@ -32,9 +32,12 @@ final class Options {
 
         for (Body r : sim.team(team)) {
             if (r == h) continue;
-            if (r.relX() > Pitch.SIZE / 2.0 && r.relX() > offsideLimit) continue;
-            addPass(ctx, options, r);
-            if (r.position().isRunner()) addThroughBall(ctx, options, r, line);
+            boolean beyond = r.relX() > Pitch.SIZE / 2.0 && r.relX() > offsideLimit;
+            if (!beyond) addPass(ctx, options, r);
+            // A runner can check a run that has drifted slightly offside; the pass then risks the flag (D-028).
+            if (r.position().isRunner() && r.relX() <= offsideLimit + cfg.offside().runCheckUnits()) {
+                addThroughBall(ctx, options, r, line);
+            }
         }
         if (!h.keeper()) {
             addCarry(ctx, options, true);
@@ -47,6 +50,7 @@ final class Options {
             }
         }
         if (h.relX() < 3000 && (pressure > 0.6 || h.keeper())) addClearance(ctx, options);
+        if (h.relX() < 3000 && pressure > 0.6) addClearToTouch(ctx, options);
         if (options.isEmpty()) addCarry(ctx, options, false);
         return options;
     }
@@ -55,8 +59,9 @@ final class Options {
                            boolean inRegainWindow) {
     }
 
+    /** @param lossRelX where the ball would most likely be lost if the action fails (team frame) */
     private static double utility(Context ctx, double fromRelX, double toRelX, double toRelY, double success,
-                                  double danger, double lengthM, boolean isPass) {
+                                  double danger, double lengthM, boolean isPass, double lossRelX) {
         EngineBalanceConfig.Choice c = ctx.sim.config.choice();
         double progress = c.progressPer10m() * ((toRelX - fromRelX) * Pitch.LENGTH_M / Pitch.SIZE) / 10;
         double safety = c.safety() * StrictMath.log(Math.max(success, 1e-6));
@@ -64,7 +69,8 @@ final class Options {
             if (ctx.tactics.afterRegain() == TeamTactics.AfterRegain.COUNTER) progress *= 1 + c.counterProgressBoost();
             else safety *= 1 + c.secureSafetyBoost();
         }
-        double u = progress + safety + c.danger() * danger;
+        double u = progress + safety + c.danger() * danger
+                - c.lossCost() * (1 - success) * Pitch.clamp((c.lossCostDepth() - lossRelX) / c.lossCostDepth(), 0, 1);
         if (isPass) {
             double preferred = switch (ctx.tactics.buildUp()) {
                 case SHORT -> c.preferredLengthShortM();
@@ -105,7 +111,7 @@ final class Options {
         double receiverPressure = sim.pressureOn(r);
         double success = Models.pass(p, h, r, length, ctx.pressure, openness, receiverPressure);
         double danger = sim.chanceQualityFor(r, r.relX(), r.relY(), receiverPressure);
-        double u = utility(ctx, h.relX(), r.relX(), r.relY(), success, danger, length, true);
+        double u = utility(ctx, h.relX(), r.relX(), r.relY(), success, danger, length, true, (h.relX() + r.relX()) / 2);
         if (attacksTargetDefender(ctx, r.x, r.y)) u += sim.config.choice().targetDefender();
         options.add(new Option(kind, r, r.x, r.y, length, openness, receiverPressure, 0, danger, success, u));
     }
@@ -133,7 +139,7 @@ final class Options {
         double openness = sim.laneOpenness(h, toX, toY);
         double success = Models.throughBall(p, h, r, length, ctx.pressure, openness, margin);
         double danger = sim.chanceQualityFor(r, toRelX, r.relY(), 0);
-        double u = utility(ctx, h.relX(), toRelX, r.relY(), success, danger, length, true);
+        double u = utility(ctx, h.relX(), toRelX, r.relY(), success, danger, length, true, (h.relX() + toRelX) / 2);
         if (attacksTargetDefender(ctx, toX, toY)) u += sim.config.choice().targetDefender();
         options.add(new Option(Option.Kind.THROUGH_BALL, r, toX, toY, length, openness, 0, margin, danger, success, u));
     }
@@ -159,20 +165,51 @@ final class Options {
         int defenderPace = defenderM < 10 ? (int) Math.round(defender.pace() * defender.fitness()) : 0;
         double success = Models.carry(c, h, ctx.pressure, defenderPace, advance);
         double danger = sim.chanceQualityFor(h, toRelX, toRelY, ctx.pressure);
-        double u = utility(ctx, h.relX(), toRelX, toRelY, success, danger, 0, false);
+        double u = utility(ctx, h.relX(), toRelX, toRelY, success, danger, 0, false, h.relX());
         options.add(new Option(advance ? Option.Kind.CARRY_ADVANCE : Option.Kind.CARRY_RETAIN, null, toX, toY,
                 Pitch.meters(h.x, h.y, toX, toY), 1, 0, defenderM, danger, success, u));
     }
 
+    /** A long ball out of pressure, aimed at the most advanced forward when one is in range (the outlet). */
     private static void addClearance(Context ctx, List<Option> options) {
         Body h = ctx.h;
-        double toRelX = Math.min(h.relX() + 3500, 7000);
-        double toRelY = 5000 + (h.relY() - 5000) * 0.6;
-        double toX = Pitch.rel(h.team, toRelX);
-        double toY = Pitch.rel(h.team, toRelY);
-        double u = ctx.sim.config.choice().clearanceBias() + ctx.pressure;
-        double success = ctx.sim.contestWinProbability(h.team, toX, toY);
-        options.add(new Option(Option.Kind.CLEARANCE, null, toX, toY, Pitch.meters(h.x, h.y, toX, toY), 1, 0, 0, 0,
+        Sim sim = ctx.sim;
+        Body outlet = null;
+        for (Body b : sim.team(h.team)) {
+            if (b == h || b.keeper() || b.relX() < h.relX() + 2000) continue;
+            if (Pitch.meters(h.x, h.y, b.x, b.y) > sim.config.outlets().outletMaxMeters()) continue;
+            if (outlet == null || b.relX() > outlet.relX()) outlet = b;
+        }
+        double toX;
+        double toY;
+        double success;
+        if (outlet != null) {
+            toX = outlet.x;
+            toY = outlet.y;
+            Body marker = Positioning.nearest(sim.team(h.team.opponent()), toX, toY);
+            success = Models.sigmoid(Models.logit(sim.contestWinProbability(h.team, toX, toY))
+                    + sim.config.outlets().duelSkill() * (outlet.ballControl() - marker.defending()) / 20.0);
+        } else {
+            toX = Pitch.rel(h.team, Math.min(h.relX() + 3500, 7000));
+            toY = Pitch.rel(h.team, 5000 + (h.relY() - 5000) * 0.6);
+            success = sim.contestWinProbability(h.team, toX, toY);
+        }
+        double u = utility(ctx, h.relX(), Pitch.rel(h.team, toX), Pitch.rel(h.team, toY), success, 0, 0, false,
+                Pitch.rel(h.team, toX))
+                + sim.config.choice().clearanceBias() + ctx.pressure;
+        options.add(new Option(Option.Kind.CLEARANCE, outlet, toX, toY, Pitch.meters(h.x, h.y, toX, toY), 1, 0, 0, 0,
+                success, u));
+    }
+
+    /** Kick it out: concede a throw-in, but stop the pressure and let the team reorganise. */
+    private static void addClearToTouch(Context ctx, List<Option> options) {
+        Body h = ctx.h;
+        EngineBalanceConfig.Outlets o = ctx.sim.config.outlets();
+        double toX = Pitch.rel(h.team, Math.min(h.relX() + 1500, 9000));
+        double toY = Pitch.rel(h.team, h.relY() < 5000 ? 0 : Pitch.SIZE);
+        double success = Models.sigmoid(o.touchBias() - o.touchPressure() * ctx.pressure);
+        double u = ctx.sim.config.choice().clearanceBias() + ctx.pressure + o.touchUtility();
+        options.add(new Option(Option.Kind.CLEAR_TO_TOUCH, null, toX, toY, Pitch.meters(h.x, h.y, toX, toY), 1, 0, 0, 0,
                 success, u));
     }
 }

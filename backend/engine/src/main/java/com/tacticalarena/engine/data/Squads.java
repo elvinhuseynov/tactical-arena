@@ -21,7 +21,7 @@ import java.util.Map;
 
 /** Three fixed fictional squads (D-010). Relative squad strength has NOT been validated. */
 public final class Squads {
-    public static final String ENGINE_VERSION = "0.3.0-zone-v0";
+    public static final String ENGINE_VERSION = "0.4.0-zone-v0";
 
     private static final Map<Archetype, List<String>> NAMES = new EnumMap<>(Map.of(
             Archetype.BALANCED, List.of("N. Grant", "A. Keller", "S. Mendes", "D. Fischer", "M. Duarte", "I. Rahman",
@@ -48,8 +48,8 @@ public final class Squads {
     /** Additive modifiers: pace, passing, ballControl, finishing, defending, stamina. */
     private static final Map<Archetype, OutfieldAttributes> MODIFIERS = new EnumMap<>(Map.of(
             Archetype.BALANCED, new OutfieldAttributes(0, 0, 0, 0, 0, 0),
-            Archetype.POSSESSION, new OutfieldAttributes(-4, 7, 7, -3, -2, 0),
-            Archetype.COUNTER, new OutfieldAttributes(8, -5, -4, 1, 0, 4)));
+            Archetype.POSSESSION, new OutfieldAttributes(-4, 5, 5, -3, -2, 0),
+            Archetype.COUNTER, new OutfieldAttributes(8, -2, -1, 2, 3, 4)));
 
     private Squads() {
     }
@@ -101,6 +101,20 @@ public final class Squads {
         return new MatchState(ENGINE_VERSION, EngineBalanceConfig.defaults().version(), 0, 0, PerTeam.of(0, 0),
                 new Ball(5000, 5000, null), null, players,
                 PerTeam.of(ManagerOrders.defaults(o.blueFormation()), ManagerOrders.defaults(o.redFormation())),
-                TeamId.BLUE, o.seed() & 0xFFFFFFFFL);
+                firstHalfKickoff(o.seed()), o.seed() & 0xFFFFFFFFL);
+    }
+
+    /**
+     * Coin toss derived from the seed (D-050) without touching the match RNG. Uses the MurmurHash3 finaliser because
+     * Mulberry32's first output is correlated across nearby seeds.
+     */
+    static TeamId firstHalfKickoff(long seed) {
+        int h = (int) seed;
+        h ^= h >>> 16;
+        h *= 0x85EBCA6B;
+        h ^= h >>> 13;
+        h *= 0xC2B2AE35;
+        h ^= h >>> 16;
+        return (h & 1) == 0 ? TeamId.BLUE : TeamId.RED;
     }
 }

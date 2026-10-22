@@ -4,8 +4,10 @@ import com.tacticalarena.engine.config.EngineBalanceConfig;
 import com.tacticalarena.engine.data.Archetype;
 import com.tacticalarena.engine.model.FormationId;
 import com.tacticalarena.engine.model.TeamTactics.AfterRegain;
+import com.tacticalarena.engine.model.TeamTactics.AttackFocus;
 import com.tacticalarena.engine.model.TeamTactics.BuildUp;
 import com.tacticalarena.engine.model.TeamTactics.DefensivePosture;
+import com.tacticalarena.engine.model.TeamTactics.DefensiveWidth;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -23,6 +25,7 @@ final class PayoffMatrix {
     private PayoffMatrix() {
     }
 
+    /** Build-up × posture × after-regain, focus and width at defaults. */
     static List<String> plans() {
         List<String> plans = new ArrayList<>();
         for (BuildUp b : BuildUp.values()) {
@@ -33,13 +36,22 @@ final class PayoffMatrix {
         return plans;
     }
 
-    static String shortName(String plan) {
-        String[] v = plan.split(",");
-        return v[0].charAt(0) + "-" + v[1].charAt(0) + "-" + v[4].charAt(0);
+    /** Attack focus × defensive width, other controls at defaults (does one-sided focus ever pay?). */
+    static List<String> focusPlans() {
+        List<String> plans = new ArrayList<>();
+        for (AttackFocus f : AttackFocus.values()) {
+            for (DefensiveWidth w : DefensiveWidth.values()) plans.add("MIXED,MID," + f + "," + w + ",SECURE");
+        }
+        return plans;
     }
 
-    static void run(Path dir, String header, int pairs, long seed, EngineBalanceConfig config) throws IOException {
-        List<String> plans = plans();
+    static String shortName(String plan) {
+        String[] v = plan.split(",");
+        return v[0].charAt(0) + "-" + v[1].charAt(0) + "-" + v[2].charAt(0) + v[3].charAt(0) + "-" + v[4].charAt(0);
+    }
+
+    static void run(Path dir, String suite, List<String> plans, String header, int pairs, long seed,
+                    EngineBalanceConfig config) throws IOException {
         int n = plans.size();
         double[][] share = new double[n][n];
         double[][] low = new double[n][n];
@@ -53,7 +65,7 @@ final class PayoffMatrix {
             for (int j = i + 1; j < n; j++) {
                 Matchup m = Matchup.of("STATIC:" + plans.get(i), Archetype.BALANCED, FormationId.F_4_3_3,
                         "STATIC:" + plans.get(j), Archetype.BALANCED, FormationId.F_4_3_3);
-                List<GameRow> rows = PairedRunner.run("matrix", m, pairs, seed, config, (match, side) -> null)
+                List<GameRow> rows = PairedRunner.run(suite, m, pairs, seed, config, (match, side) -> null)
                         .stream().map(PairedRunner.Game::row).toList();
                 all.addAll(rows);
                 MatchupSummary s = MatchupSummary.of(m, rows);
@@ -68,7 +80,7 @@ final class PayoffMatrix {
         }
         double[] equilibrium = fictitiousPlay(share, 200_000);
         StringBuilder md = new StringBuilder("\n## Payoff matrix (row plan's points share vs column plan)\n\n")
-                .append("Plan code = buildUp-posture-afterRegain initials (e.g. `D-H-C` = DIRECT, HIGH, COUNTER); focus and width BALANCED.\n")
+                .append("Plan code = buildUp-posture-focus+width-afterRegain initials (e.g. `D-H-BB-C` = DIRECT, HIGH, BALANCED focus, BALANCED width, COUNTER).\n")
                 .append("`*` marks the best response in each column. Bold rows have no losing matchup (all ≥ 0.5).\n\n| Row \\ Col |");
         plans.forEach(p -> md.append(' ').append(shortName(p)).append(" |"));
         md.append(" min | mean | equilibrium weight |\n|---|").append("---|".repeat(n + 3)).append('\n');
@@ -92,7 +104,7 @@ final class PayoffMatrix {
         for (int i = 0; i < n; i++) {
             if (equilibrium[i] >= 0.01) md.append(String.format(Locale.ROOT, "- `%s` (%s): %.1f%%\n", shortName(plans.get(i)), plans.get(i), 100 * equilibrium[i]));
         }
-        Reports.write(dir, "matrix", header, all, summaries, Map.of(), md.toString());
+        Reports.write(dir, suite, header, all, summaries, Map.of(), md.toString());
     }
 
     /** Row player's mixed strategy in the symmetric zero-sum game with payoff share − 0.5. */

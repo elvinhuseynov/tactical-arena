@@ -33,6 +33,9 @@ public final class ReasonCodes {
             Map.entry("KICKOFF", "Kickoff."),
             Map.entry("GOAL_KICK", "Goal kick after the shot went wide."),
             Map.entry("OFFSIDE_FREE_KICK", "Free kick for offside."),
+            Map.entry("THROW_IN", "Throw-in."),
+            Map.entry("CLEARED_TO_TOUCH", "Under pressure, the ball was cleared into touch."),
+            Map.entry("OUTLET_BALL_WON", "A long ball out of defence found the forward, who held it up."),
             Map.entry("PLAYER_TIRING", "The player's energy has dropped noticeably."));
 
     private ReasonCodes() {
@@ -63,6 +66,10 @@ public final class ReasonCodes {
                     if (num(e, "passerPressure") >= 0.8) codes.add("PRESSURE_CAUSED_RISKY_PASS");
                     if (num(e, "laneOpenness") < 0.4) codes.add("PASSING_LANE_BLOCKED");
                     if (passType.equals("LONG") || passType.equals("CLEARANCE")) codes.add("LONG_BALL_CONTESTED");
+                } else if (passType.equals("TOUCH")) {
+                    codes.add("CLEARED_TO_TOUCH");
+                } else if (passType.equals("CLEARANCE") && flag(e, "outlet")) {
+                    codes.add("OUTLET_BALL_WON");
                 } else if (passType.equals("THROUGH")) {
                     codes.add("SPACE_BEHIND_LINE_EXPLOITED");
                 } else if (passType.equals("SWITCH")) {

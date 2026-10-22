@@ -31,7 +31,7 @@ class RoundSimulatorTest {
             "passerPressure", "laneOpenness", "receiverPressure", "completed", "offside", "depthBehindLineMeters",
             "raceMarginMeters", "zone", "carryType", "pressure", "nearestDefenderMeters", "meters", "lostBand",
             "regainBand", "distanceMeters", "lateralMeters", "chanceQuality", "secondsSinceRegain", "outcome", "held",
-            "scoreBlue", "scoreRed", "restart", "energy", "blockers");
+            "scoreBlue", "scoreRed", "restart", "energy", "blockers", "outlet", "outOfPlay");
 
     @Test
     void sameInputsGiveIdenticalMatchesAndSeedsMatter() {
@@ -58,13 +58,18 @@ class RoundSimulatorTest {
 
     @Test
     void secondHalfStartsWithTheOtherTeamsKickoff() {
-        List<RoundResult> match = Matches.fullMatch(3);
-        MatchEvent first = match.get(0).events().get(0);
-        MatchEvent secondHalf = match.get(5).events().get(0);
-        assertEquals(List.of("KICKOFF"), first.reasonCodes());
-        assertEquals(List.of("KICKOFF"), secondHalf.reasonCodes());
-        assertEquals(TeamId.BLUE, first.teamId());
-        assertEquals(TeamId.RED, secondHalf.teamId());
+        Set<TeamId> firstKickoffs = new HashSet<>();
+        for (long seed = 1; seed <= 8; seed++) {
+            List<RoundResult> match = Matches.fullMatch(seed);
+            MatchEvent first = match.get(0).events().get(0);
+            MatchEvent secondHalf = match.get(5).events().get(0);
+            assertEquals(List.of("KICKOFF"), first.reasonCodes());
+            assertEquals(List.of("KICKOFF"), secondHalf.reasonCodes());
+            assertEquals(Matches.mirroredFixture(seed).firstHalfKickoff(), first.teamId());
+            assertEquals(first.teamId().opponent(), secondHalf.teamId());
+            firstKickoffs.add(first.teamId());
+        }
+        assertEquals(2, firstKickoffs.size(), "the coin toss should give both teams a first-half kickoff across seeds");
     }
 
     @Test
@@ -130,6 +135,28 @@ class RoundSimulatorTest {
     }
 
     @Test
+    void clearingIntoTouchGivesTheOpponentAThrowInOnTheTouchline() {
+        int throwIns = 0;
+        for (long seed = 1; seed <= 6; seed++) {
+            for (RoundResult r : Matches.fullMatch(seed)) {
+                List<MatchEvent> events = r.events();
+                for (int i = 0; i < events.size(); i++) {
+                    MatchEvent e = events.get(i);
+                    if (e.type() != EventType.PASS || !Boolean.TRUE.equals(e.evidence().get("outOfPlay"))) continue;
+                    MatchEvent restart = events.stream().skip(i + 1).filter(x -> x.type() != EventType.FATIGUE)
+                            .findFirst().orElseThrow();
+                    assertEquals(EventType.RESTART, restart.type());
+                    assertEquals("THROW_IN", restart.evidence().get("restart"));
+                    assertEquals(e.teamId().opponent(), restart.teamId());
+                    assertTrue(restart.from().y() <= 50 || restart.from().y() >= 9950, "throw-in must be on the touchline");
+                    throwIns++;
+                }
+            }
+        }
+        assertTrue(throwIns > 0, "six matches should include at least one clearance into touch");
+    }
+
+    @Test
     void possessionSwitchesWithinASingleRoundAndCountersHappen() {
         boolean quickAttack = false;
         for (long seed = 1; seed <= 5; seed++) {
@@ -172,7 +199,7 @@ class RoundSimulatorTest {
         EngineBalanceConfig base = Matches.CONFIG;
         EngineBalanceConfig other = new EngineBalanceConfig("balance-other", base.movement(), base.pressing(),
                 base.choice(), base.passing(), base.carrying(), base.shooting(), base.stamina(), base.offside(),
-                base.timing(), base.keeperProxies());
+                base.timing(), base.keeperProxies(), base.outlets());
         assertThrows(IllegalStateException.class, () -> RoundSimulator.simulateRound(start, Map.of(), other));
         assertNotEquals(base.hash(), other.hash());
     }
