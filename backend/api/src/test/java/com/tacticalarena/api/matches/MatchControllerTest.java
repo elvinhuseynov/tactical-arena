@@ -40,7 +40,8 @@ class MatchControllerTest {
                 .andExpect(jsonPath("$.rounds.length()").value(10))
                 .andExpect(jsonPath("$.kickoff.players.length()").value(22))
                 .andExpect(jsonPath("$.rounds[9].after.phase").value("FULL_TIME"))
-                .andExpect(jsonPath("$.rounds[0].frames[0].players.length()").value(22))
+                .andExpect(jsonPath("$.rounds[0].broadcast.playerIds.length()").value(22))
+                .andExpect(jsonPath("$.rounds[0].broadcast.frames[0].xy.length()").value(44))
                 .andReturn().getResponse().getContentAsString();
         for (String key : PRIVATE_KEYS) assertThat(body).doesNotContain("\"" + key + "\"");
     }

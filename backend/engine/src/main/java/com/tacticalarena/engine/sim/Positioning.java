@@ -339,6 +339,11 @@ final class Positioning {
                 b.x += (b.targetX - b.x) * f;
                 b.y += (b.targetY - b.y) * f;
                 meters = Math.min(distance, reach);
+                b.motionDelay = seconds - moving;
+                b.motionSpeed = b.topSpeed() * (b.sprinting ? 1.0 : m.movementEfficiency());
+            } else {
+                b.motionDelay = 0;
+                b.motionSpeed = 0;
             }
             Stamina.drain(sim.config.stamina(), b, seconds, meters);
         }

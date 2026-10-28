@@ -3,6 +3,8 @@ package com.tacticalarena.engine.sim;
 import com.tacticalarena.engine.config.EngineBalanceConfig;
 import com.tacticalarena.engine.model.Ball;
 import com.tacticalarena.engine.model.Band;
+import com.tacticalarena.engine.model.Broadcast;
+import com.tacticalarena.engine.model.Broadcast.Phase;
 import com.tacticalarena.engine.model.EventType;
 import com.tacticalarena.engine.model.ManagerOrders;
 import com.tacticalarena.engine.model.MatchEvent;
@@ -56,6 +58,7 @@ final class Sim {
     private final List<PrivateAudit.DecisionTrace> decisions = new ArrayList<>();
     private final List<ReplayFrame> frames = new ArrayList<>();
     private final Stats stats = new Stats();
+    private final BroadcastRecorder broadcast;
 
     private enum Restart { NONE, GOAL, GOAL_KICK, KEEPER_HOLD, OFFSIDE, THROW_IN, CORNER, FREE_KICK, PENALTY }
 
@@ -95,6 +98,7 @@ final class Sim {
         this.ballY = state.ball().y();
         this.holder = state.ball().holderId() == null ? null : byId.get(state.ball().holderId());
         this.possession = state.possessionTeamId();
+        this.broadcast = new BroadcastRecorder(this);
     }
 
     List<Body> team(TeamId team) {
@@ -190,10 +194,13 @@ final class Sim {
         else if (holder == null) kickoff(t < MatchState.HALF_TIME_SECONDS ? start.firstHalfKickoff()
                 : start.firstHalfKickoff().opponent());
         frame(events.isEmpty() ? "r" + start.roundIndex() + "-start" : lastEventId());
+        broadcast.start();
         while (t < endSecond) step();
+        broadcast.finish();
     }
 
     private void step() {
+        broadcast.phase(Phase.PLAY, null);
         Body h = holder;
         TeamId stepTeam = possession;
         double stepBallX = ballX;
@@ -268,8 +275,10 @@ final class Sim {
     }
 
     private void moveFor(int dt, TeamId justLostBall) {
+        broadcast.begin();
         Positioning.assignTargets(this);
         Positioning.move(this, dt, justLostBall);
+        broadcast.end(dt, true);
         t += dt;
         for (Body b : bodies) {
             if (!b.tiringReported && b.energy < config.stamina().tiringThreshold()) {
@@ -285,7 +294,9 @@ final class Sim {
     private void pause(int seconds) {
         int dt = Math.min(seconds, endSecond - t);
         if (dt <= 0) return;
+        broadcast.begin();
         for (Body b : bodies) Stamina.drain(config.stamina(), b, dt, 0);
+        broadcast.end(dt, false);
         t += dt;
     }
 
@@ -593,16 +604,22 @@ final class Sim {
             case GOAL_KICK -> {
                 TeamId defending = possession.opponent();
                 Body keeper = keeper(defending);
+                broadcast.phase(Phase.GOAL_KICK, defending);
                 giveBall(keeper, keeper.x, keeper.y);
                 restartEvent("GOAL_KICK", keeper);
                 advance(tm.goalKick(), defending, ballX);
             }
-            case KEEPER_HOLD -> advance(tm.keeperHold(), possession, ballX);
+            case KEEPER_HOLD -> {
+                broadcast.phase(Phase.KEEPER_BALL, possession);
+                advance(tm.keeperHold(), possession, ballX);
+            }
             case THROW_IN -> {
+                broadcast.phase(Phase.THROW_IN, possession);
                 walkUntilTaken(tm.throwIn());
                 restartEvent("THROW_IN", holder);
             }
             case OFFSIDE -> {
+                broadcast.phase(Phase.OFFSIDE, possession);
                 restartEvent("OFFSIDE_FREE_KICK", holder);
                 advance(tm.offsideRestart(), possession, ballX);
             }
@@ -633,6 +650,7 @@ final class Sim {
         double flagX = Pitch.rel(attack, Pitch.SIZE - 50);
         Body taker = Positioning.nearest(team(attack).stream().filter(b -> !b.keeper()).toList(), flagX, flagY);
         placeRestartBall(taker, flagX, flagY);
+        broadcast.phase(Phase.CORNER, attack);
         setPieceSetup = attack;
         walkUntilTaken(config.setPieces().cornerSeconds());
         setPieceSetup = null;
@@ -686,6 +704,7 @@ final class Sim {
         EngineBalanceConfig.SetPieces sp = config.setPieces();
         Body taker = holder;
         TeamId attack = taker.team;
+        broadcast.phase(Phase.FREE_KICK, attack);
         boolean dangerous = taker.relX() >= sp.freeKickMinRelX() && Math.abs(taker.relY() - 5000) <= sp.freeKickMaxLateral();
         if (!dangerous) {
             walk(sp.freeKickSeconds());
@@ -708,6 +727,7 @@ final class Sim {
     private void penalty() {
         Body taker = holder;
         placeRestartBall(taker, Pitch.rel(taker.team, Pitch.SIZE - Pitch.unitsX(11)), Pitch.rel(taker.team, 5000));
+        broadcast.phase(Phase.PENALTY, taker.team);
         onlyTakerMoves = true;
         walkUntilTaken(config.setPieces().penaltySeconds());
         restartEvent("PENALTY", taker);
@@ -760,6 +780,7 @@ final class Sim {
     private void kickoffAfterGoal(TeamId kicking) {
         Body kicker = kicker(kicking);
         placeRestartBall(kicker, centreSpotX(kicking), 5000);
+        broadcast.phase(Phase.KICKOFF, kicking);
         kickoffSetup = kicking;
         walkUntilTaken(config.timing().goalRestart());
         kickoffSetup = null;
@@ -789,6 +810,8 @@ final class Sim {
         SortedMap<String, Object> e = new TreeMap<>();
         e.put("restart", restart);
         emit(EventType.RESTART, taker.team, taker, null, point(taker.x, taker.y), null, null, e);
+        // Goal kicks and offside free kicks are announced before the wait; every other restart is taken right now.
+        if (!restart.equals("GOAL_KICK") && !restart.equals("OFFSIDE_FREE_KICK")) broadcast.phase(Phase.PLAY, null);
         // Keyframe at the moment each restart is taken, so set-up movement is visible (and checkable) in the replay.
         frame(lastEventId());
     }
@@ -799,8 +822,10 @@ final class Sim {
                         SortedMap<String, Object> evidence) {
         String id = "r" + start.roundIndex() + "-e" + sequence;
         SortedMap<String, Object> frozen = Collections.unmodifiableSortedMap(new TreeMap<>(evidence));
-        events.add(new MatchEvent(id, t, sequence, type, team, actor == null ? null : actor.id(),
-                target == null ? null : target.id(), from, to, causeId, frozen, ReasonCodes.derive(type, frozen)));
+        MatchEvent event = new MatchEvent(id, t, sequence, type, team, actor == null ? null : actor.id(),
+                target == null ? null : target.id(), from, to, causeId, frozen, ReasonCodes.derive(type, frozen));
+        events.add(event);
+        broadcast.onEvent(event);
         sequence++;
         return id;
     }
@@ -867,6 +892,10 @@ final class Sim {
         return List.copyOf(frames);
     }
 
+    Broadcast broadcast() {
+        return broadcast.result();
+    }
+
     PrivateAudit audit() {
         return new PrivateAudit(orders, rngStart, rng.state(), config.version(), config.hash(), List.copyOf(decisions));
     }
@@ -882,8 +911,11 @@ final class Sim {
                 default -> false;
             };
             if (key) {
+                List<String> explanations = e.type() == EventType.TURNOVER || e.type() == EventType.INTERCEPTION
+                        ? List.of(ReasonCodes.regainText(e))
+                        : e.reasonCodes().stream().map(ReasonCodes::text).toList();
                 keys.add(new RoundSummary.KeyEvent(e.id(), e.second(), e.type(), e.teamId(), e.actorId(),
-                        e.reasonCodes(), e.reasonCodes().stream().map(ReasonCodes::text).toList()));
+                        e.reasonCodes(), explanations));
             }
         }
         return new RoundSummary(start.roundIndex(), start.simulatedSecond(), endSecond,

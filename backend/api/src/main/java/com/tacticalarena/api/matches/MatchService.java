@@ -37,7 +37,7 @@ public class MatchService {
         PlayedMatch match = MatchRunner.play(start, policies(setup), config);
         List<MatchReplay.Round> rounds = new ArrayList<>();
         for (RoundResult r : match.rounds()) {
-            rounds.add(new MatchReplay.Round(r.publicSummary(), r.events(), r.replay(), PublicProjection.of(r.nextState())));
+            rounds.add(new MatchReplay.Round(r.publicSummary(), r.events(), r.broadcast(), PublicProjection.of(r.nextState())));
         }
         return new MatchReplay(start.engineVersion(), config.version(), setup.seed(), PublicProjection.of(start), List.copyOf(rounds));
     }

@@ -1,6 +1,11 @@
 package com.tacticalarena.engine.sim;
 
+import com.tacticalarena.engine.model.Band;
 import com.tacticalarena.engine.model.EventType;
+import com.tacticalarena.engine.model.MatchEvent;
+import com.tacticalarena.engine.model.Point;
+import com.tacticalarena.engine.model.TeamId;
+import com.tacticalarena.engine.pitch.Pitch;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,8 +26,8 @@ public final class ReasonCodes {
             Map.entry("PLAY_SWITCHED", "The ball was switched across the pitch to the far side."),
             Map.entry("DEFENDER_BEATEN_ON_CARRY", "The carrier advanced past a nearby defender."),
             Map.entry("TACKLED_UNDER_PRESSURE", "The carrier was closed down and lost the ball."),
-            Map.entry("HIGH_REGAIN", "The ball was won back high up the pitch."),
-            Map.entry("DANGEROUS_TURNOVER", "Possession was lost close to the team's own goal."),
+            Map.entry("HIGH_REGAIN", "The ball was won in the opponent's half."),
+            Map.entry("DANGEROUS_TURNOVER", "The side that lost the ball gave it away in its own defensive third."),
             Map.entry("LONG_RANGE_ATTEMPT", "A shot was taken from long range."),
             Map.entry("SHOT_UNDER_PRESSURE", "The shooter was under close pressure."),
             Map.entry("HIGH_QUALITY_CHANCE", "A clear chance from a good position."),
@@ -53,6 +58,23 @@ public final class ReasonCodes {
 
     public static String text(String code) {
         return TEXT.getOrDefault(code, code);
+    }
+
+    /** One sentence from where a ball-winning event actually happened, naming both sides (no "the team"). */
+    static String regainText(MatchEvent e) {
+        TeamId winner = e.teamId();
+        TeamId loser = winner.opponent();
+        Point at = e.to() != null ? e.to() : e.from();
+        long metres = Math.round(Pitch.rel(loser, at.x()) * Pitch.LENGTH_M / Pitch.SIZE);
+        String verb = e.type() == EventType.INTERCEPTION ? "intercepted the ball" : "won the ball";
+        String where = Pitch.bandOf(Pitch.rel(loser, at.x())) == Band.DEFENSIVE
+                ? ", inside " + name(loser) + "'s defensive third"
+                : "";
+        return name(winner) + " " + verb + " " + metres + " m from " + name(loser) + "'s goal" + where + ".";
+    }
+
+    private static String name(TeamId team) {
+        return team == TeamId.BLUE ? "Blue" : "Red";
     }
 
     private static boolean flag(SortedMap<String, Object> e, String key) {

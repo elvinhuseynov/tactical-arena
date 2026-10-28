@@ -1,35 +1,55 @@
-import type { MatchEvent, MatchReplay, PerTeam, Point, ReplayFrame, RoundSummary, TeamId } from '@tactical-arena/contracts';
+import type {
+  BallState, Broadcast, BroadcastPhase, MatchEvent, MatchReplay, PerTeam, Point, RoundSummary, TeamId,
+} from '@tactical-arena/contracts';
 
-/** Every recorded frame of the match on one clock. */
-export type Timeline = { times: number[]; frames: ReplayFrame[]; events: MatchEvent[]; end: number };
+type BroadcastFrame = Broadcast['frames'][number];
+export type Flight = Broadcast['flights'][number];
+
+/** An event and the moment it becomes visible on the broadcast track (seconds). */
+export type Cue = { at: number; event: MatchEvent };
+
+/** The whole match on one clock, in seconds. */
+export type Timeline = {
+  playerIds: string[];
+  times: number[];
+  frames: BroadcastFrame[];
+  flights: Flight[];
+  cues: Cue[];
+  cueTimes: number[];
+  end: number;
+};
 
 export type Sample = {
   players: Map<string, Point>;
   ball: Point;
-  possessionTeamId: TeamId | null;
+  ballState: BallState;
+  holderId: string | null;
+  phase: BroadcastPhase;
+  phaseTeam: TeamId | null;
 };
 
-/**
- * Flattens all rounds onto one clock. The engine records several frames within the same simulated second
- * (e.g. a restart then its first pass), so frames sharing a second are spread evenly across that second.
- * Each frame keeps its exact recorded positions at its own time; only the moments between frames are interpolated.
- */
+/** Flattens every round's broadcast track onto one clock. */
 export function buildTimeline(replay: MatchReplay): Timeline {
-  const frames = replay.rounds.flatMap((r) => r.frames);
-  const times: number[] = [];
-  let i = 0;
-  while (i < frames.length) {
-    let j = i;
-    while (j < frames.length && frames[j].second === frames[i].second) j++;
-    for (let k = i; k < j; k++) times.push(frames[i].second + (k - i) / (j - i));
-    i = j;
+  const frames = replay.rounds.flatMap((r) => r.broadcast.frames);
+  const events = new Map(replay.rounds.flatMap((r) => r.events).map((e) => [e.id, e]));
+  const cues: Cue[] = [];
+  for (const c of replay.rounds.flatMap((r) => r.broadcast.cues)) {
+    const event = events.get(c.eventId);
+    if (event) cues.push({ at: c.ds / 10, event });
   }
-  const events = replay.rounds.flatMap((r) => r.events);
   const last = replay.rounds.at(-1);
-  return { times, frames, events, end: last ? last.summary.toSecond : 0 };
+  return {
+    playerIds: replay.rounds[0]?.broadcast.playerIds ?? [],
+    times: frames.map((f) => f.ds / 10),
+    frames,
+    flights: replay.rounds.flatMap((r) => r.broadcast.flights),
+    cues,
+    cueTimes: cues.map((c) => c.at),
+    end: last ? last.summary.toSecond : 0,
+  };
 }
 
-/** Index of the last frame at or before {@code t} (binary search), or -1 before the first frame. */
+/** Index of the last entry at or before {@code t} (binary search), or -1 before the first. */
 export function frameIndexAt(times: number[], t: number): number {
   let lo = 0;
   let hi = times.length - 1;
@@ -48,29 +68,44 @@ export function frameIndexAt(times: number[], t: number): number {
 
 const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
 
-/** Positions at clock time {@code t}: linear between the two recorded frames around it, never extrapolated. */
+/**
+ * The broadcast at clock time {@code t}: positions linear between the two recorded frames around it, never
+ * extrapolated. Frames recorded at the same instant are a cut (a dead ball placed), so nothing slides across them.
+ */
 export function sampleAt(timeline: Timeline, t: number): Sample {
-  const { times, frames } = timeline;
+  const { times, frames, playerIds } = timeline;
   const i = Math.max(0, frameIndexAt(times, t));
   const a = frames[i];
   const b = frames[i + 1];
-  const f = b && times[i + 1] > times[i] ? Math.min(1, Math.max(0, (t - times[i]) / (times[i + 1] - times[i]))) : 0;
+  const span = b ? times[i + 1] - times[i] : 0;
+  const f = span > 0 ? Math.min(1, Math.max(0, (t - times[i]) / span)) : 0;
   const players = new Map<string, Point>();
-  const next = b ? new Map(b.players.map((p) => [p.id, p])) : null;
-  for (const p of a.players) {
-    const q = next?.get(p.id) ?? p;
-    players.set(p.id, { x: lerp(p.x, q.x, f), y: lerp(p.y, q.y, f) });
-  }
+  playerIds.forEach((id, k) => {
+    const x = a.xy[2 * k];
+    const y = a.xy[2 * k + 1];
+    players.set(id, b ? { x: lerp(x, b.xy[2 * k], f), y: lerp(y, b.xy[2 * k + 1], f) } : { x, y });
+  });
   const ball = b ? { x: lerp(a.ball.x, b.ball.x, f), y: lerp(a.ball.y, b.ball.y, f) } : a.ball;
-  return { players, ball, possessionTeamId: a.possessionTeamId };
+  return { players, ball, ballState: a.ballState, holderId: a.holderId, phase: a.phase, phaseTeam: a.phaseTeam };
 }
 
-/** Score from the GOAL events that have happened by {@code t}. */
-export function scoreAt(events: MatchEvent[], t: number): PerTeam<number> {
+/** Cues are commentary: tiredness is not narrated. */
+const NARRATED = (e: MatchEvent) => e.type !== 'FATIGUE' && e.type !== 'MOVE';
+
+/** The latest narrated event visible at {@code t}, or null before kick-off. */
+export function latestCue(timeline: Timeline, t: number): Cue | null {
+  for (let i = frameIndexAt(timeline.cueTimes, t); i >= 0; i--) {
+    if (NARRATED(timeline.cues[i].event)) return timeline.cues[i];
+  }
+  return null;
+}
+
+/** Score from the goals the broadcast has shown by {@code t}. */
+export function scoreAt(cues: Cue[], t: number): PerTeam<number> {
   const score = { blue: 0, red: 0 };
-  for (const e of events) {
-    if (e.second > t) break;
-    if (e.type === 'GOAL' && e.teamId) score[e.teamId === 'BLUE' ? 'blue' : 'red']++;
+  for (const c of cues) {
+    if (c.at > t) break;
+    if (c.event.type === 'GOAL' && c.event.teamId) score[c.event.teamId === 'BLUE' ? 'blue' : 'red']++;
   }
   return score;
 }
@@ -81,31 +116,12 @@ export function roundIndexAt(replay: MatchReplay, t: number): number {
   return i === -1 ? replay.rounds.length - 1 : i;
 }
 
-/** The most recent event at or before {@code t}, or null before kick-off. Events are in clock order. */
-export function lastEventAt(events: MatchEvent[], t: number): MatchEvent | null {
-  let lo = 0;
-  let hi = events.length - 1;
-  let found: MatchEvent | null = null;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (events[mid].second <= t) {
-      found = events[mid];
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  return found;
-}
-
-const DRAWN: ReadonlySet<MatchEvent['type']> = new Set(['PASS', 'DRIBBLE', 'SHOT']);
-
-/** Passes, carries and shots to draw as arrows: those that started within the last {@code window} seconds. */
-export function actionsAt(events: MatchEvent[], t: number, window = 3): MatchEvent[] {
-  const out: MatchEvent[] = [];
-  for (const e of events) {
-    if (e.second > t) break;
-    if (e.second > t - window && DRAWN.has(e.type) && e.from && e.to) out.push(e);
+/** Ball movements in progress or ended within the last {@code fade} seconds, for drawing their lines. */
+export function flightsAt(flights: Flight[], t: number, fade = 1.5): Flight[] {
+  const out: Flight[] = [];
+  for (const f of flights) {
+    if (f.fromDs / 10 > t) break;
+    if (t <= f.toDs / 10 + fade) out.push(f);
   }
   return out;
 }

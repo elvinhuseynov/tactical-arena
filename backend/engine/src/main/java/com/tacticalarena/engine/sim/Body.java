@@ -20,6 +20,9 @@ final class Body {
     double targetY;
     boolean sprinting;
     boolean tiringReported;
+    /** Last movement step, for the viewer track only: seconds before moving off and speed in m/s. */
+    double motionDelay;
+    double motionSpeed;
 
     Body(PlayerState base, EngineBalanceConfig config) {
         this.base = base;

@@ -45,7 +45,7 @@ These files supersede any conflicting advice in the earlier feasibility studies 
 | `backend/engine` … `policy` | Bot managers (PASSIVE, RANDOM, REACTIVE, COUNTER, STATIC) that see only public information, plus `MatchRunner`. |
 | `backend/lab` | Week 3 batch runner: paired side-swapped seeds, CIs, control sweep, payoff matrices, realism suite → `reports/week3/`. |
 | `backend/api` | Spring Boot 4 app. Serves `GET /api/fixtures/demo` (public projection), `POST /api/matches` (full public replay) and `POST /api/matches/reveal` (orders per round, after full time; D-075), plus `/actuator/health`. |
-| `apps/web` | Next.js 16 (App Router) + Chakra UI v3. Spike-status page, the match viewer at `/match` (simulate a full match, replay it, full-time tactical reveal) and a read-only fixture pitch at `/dev/pitch`. |
+| `apps/web` | Next.js 16 (App Router) + Chakra UI v3. Spike-status page, the match viewer at `/match` (simulate a full match, replay it from the engine's broadcast track with a Debug panel, full-time tactical reveal) and a read-only fixture pitch at `/dev/pitch`. |
 | `packages/contracts` | TypeScript mirror of the **public** API shapes; the Java records are canonical. |
 
 The Week 1 TypeScript starter was retired after the Java port reproduced its RNG sequences and fixtures bit-for-bit (`backend/engine/src/test/resources/week1-golden.json`).

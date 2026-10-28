@@ -145,6 +145,42 @@ export type SideSetup = {
 };
 export type MatchSetup = { seed: number; blue: SideSetup; red: SideSetup };
 
+export type BallState = 'HELD' | 'IN_FLIGHT' | 'OUT_OF_PLAY' | 'PLACED';
+/** What the match is doing; anything but PLAY is a stoppage or a set piece being prepared. */
+export type BroadcastPhase =
+  | 'PLAY' | 'BALL_OUT' | 'GOAL' | 'FOUL' | 'OFFSIDE' | 'KICKOFF' | 'CORNER' | 'THROW_IN' | 'GOAL_KICK'
+  | 'FREE_KICK' | 'PENALTY' | 'KEEPER_BALL';
+export type FlightKind = 'PASS' | 'LONG_BALL' | 'THROUGH_BALL' | 'CROSS' | 'CLEARANCE' | 'SHOT' | 'CARRY' | 'LOOSE';
+
+/**
+ * Viewer-only staging of a round (D-076), recorded by the engine from its own movement model. `ds` is match time
+ * in tenths of a second; consecutive frames are interpolated, frames with equal `ds` are a cut.
+ */
+export type Broadcast = {
+  /** Order of the x, y pairs in every frame's `xy`. */
+  playerIds: string[];
+  frames: {
+    ds: number;
+    ball: Point;
+    ballState: BallState;
+    holderId: string | null;
+    phase: BroadcastPhase;
+    phaseTeam: TeamId | null;
+    xy: number[];
+  }[];
+  flights: {
+    eventId: string | null;
+    kind: FlightKind;
+    fromDs: number;
+    toDs: number;
+    from: Point;
+    to: Point;
+    completed: boolean;
+  }[];
+  /** When each event becomes visible on the track. */
+  cues: { ds: number; eventId: string }[];
+};
+
 /** Public shapes only; the orders behind them come from {@link TacticalReveal} after full time. */
 export type MatchReplay = {
   engineVersion: string;
@@ -154,7 +190,7 @@ export type MatchReplay = {
   rounds: {
     summary: RoundSummary;
     events: MatchEvent[];
-    frames: ReplayFrame[];
+    broadcast: Broadcast;
     after: PublicMatchView;
   }[];
 };

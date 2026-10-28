@@ -9,9 +9,10 @@ import { RevealPanel } from '@/components/match/RevealPanel';
 import { StatsTable } from '@/components/match/StatsTable';
 import { shirtNumbers } from '@/components/pitch/Pitch';
 import { revealMatch } from '@/lib/api';
-import { describeEvent, TEAM_NAME, type PlayerLookup } from '@/lib/matchText';
+import { CAPTION_SECONDS, liveCaption, phaseLabel, TEAM_NAME, type PlayerLookup } from '@/lib/matchText';
 import {
-  actionsAt, buildTimeline, clock, lastEventAt, roundIndexAt, sampleAt, scoreAt, sumStats,
+  buildTimeline, clock, flightsAt, frameIndexAt, latestCue, roundIndexAt, sampleAt, scoreAt, sumStats,
+  type Cue, type Sample,
 } from '@/lib/replay';
 
 /** Simulated seconds per real second. 10× plays a nine-minute round in 54 s; 3× is for following single moves. */
@@ -43,6 +44,27 @@ function PlayIcon({ playing }: { playing: boolean }) {
   );
 }
 
+/**
+ * Debug overlay (toggle in the controls): what the broadcast track says at this instant. To reproduce a report,
+ * note the seed and setup, then scrub to the clock shown here.
+ */
+function DebugOverlay({ t, frame, sample, cue }: { t: number; frame: number; sample: Sample; cue: Cue | null }) {
+  const rows = [
+    `t ${clock(t)}.${Math.floor((t % 1) * 10)} · frame #${frame}`,
+    `phase ${sample.phase}${sample.phaseTeam ? ` (${sample.phaseTeam})` : ''}`,
+    `ball ${sample.ballState} at ${Math.round(sample.ball.x)}, ${Math.round(sample.ball.y)}`,
+    `holder ${sample.holderId ?? '—'}`,
+    `last event ${cue ? `${cue.event.id} ${cue.event.type} @ ${clock(cue.at)}` : '—'}`,
+  ];
+  return (
+    <Box px="3" py="2" rounded="lg" bg="blackAlpha.800" color="white" fontFamily="mono" fontSize="11px" lineHeight="1.5">
+      {rows.map((r) => (
+        <Text key={r}>{r}</Text>
+      ))}
+    </Box>
+  );
+}
+
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -60,12 +82,15 @@ export function MatchViewer({ replay, setup, onNewMatch }: { replay: MatchReplay
     [players, numbers],
   );
   const keyEvents = useMemo(() => replay.rounds.flatMap((r) => r.summary.keyEvents), [replay]);
+  /** Key moments appear when the broadcast shows them, not when the engine resolved them. */
+  const cueTime = useMemo(() => new Map(timeline.cues.map((c) => [c.event.id, c.at])), [timeline]);
 
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(() => !prefersReducedMotion());
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(10);
   const [reveal, setReveal] = useState<TacticalReveal | null>(null);
   const [revealError, setRevealError] = useState<string | null>(null);
+  const [debug, setDebug] = useState(false);
 
   const end = timeline.end;
   const atEnd = t >= end;
@@ -97,14 +122,17 @@ export function MatchViewer({ replay, setup, onNewMatch }: { replay: MatchReplay
   }, [atEnd, reveal, setup]);
 
   const sample = sampleAt(timeline, t);
-  const actions = actionsAt(timeline.events, t);
-  const latest = lastEventAt(timeline.events, t);
-  const score = scoreAt(timeline.events, t);
+  const flights = flightsAt(timeline.flights, t);
+  const cue = latestCue(timeline, t);
+  const caption = liveCaption(cue, sample, t, lookup);
+  const fresh = cue !== null && t - cue.at <= CAPTION_SECONDS;
+  const score = scoreAt(timeline.cues, t);
+  const stoppage = phaseLabel(sample.phase);
   const roundIndex = roundIndexAt(replay, t);
   const round = replay.rounds[roundIndex].summary;
   const completed = replay.rounds.filter((r) => r.summary.toSecond <= t).length;
   const stats = useMemo(() => sumStats(replay.rounds.slice(0, completed).map((r) => r.summary)), [replay, completed]);
-  const visibleKeyCount = keyEvents.filter((k) => k.second <= t).length;
+  const visibleKeyCount = keyEvents.filter((k) => (cueTime.get(k.eventId) ?? k.second) <= t).length;
   const visibleKeyEvents = useMemo(() => keyEvents.slice(0, visibleKeyCount), [keyEvents, visibleKeyCount]);
   const phase = atEnd ? 'Full time' : t < HALF_TIME ? 'First half' : 'Second half';
 
@@ -140,11 +168,31 @@ export function MatchViewer({ replay, setup, onNewMatch }: { replay: MatchReplay
 
       <Grid templateColumns={{ base: '1fr', lg: 'minmax(0, 2fr) minmax(0, 1fr)' }} gap="5" alignItems="start">
         <Stack gap="3" minW="0">
-          <Box rounded="card" overflow="hidden">
-            <MatchPitch players={players} numbers={numbers} sample={sample} actions={actions} t={t} focusId={latest?.actorId ?? null} />
+          <Box rounded="card" overflow="hidden" position="relative">
+            <MatchPitch players={players} numbers={numbers} sample={sample} flights={flights} t={t} />
+            {stoppage && sample.phaseTeam && (
+              <HStack
+                position="absolute"
+                top="2"
+                left="2"
+                gap="1.5"
+                px="2.5"
+                py="1"
+                rounded="full"
+                bg="blackAlpha.600"
+                color="white"
+                textStyle="caption"
+                fontWeight="600"
+                pointerEvents="none"
+              >
+                <Box w="2" h="2" rounded="full" bg={sample.phaseTeam === 'BLUE' ? 'team.blue' : 'team.red'} />
+                <Text>{stoppage}</Text>
+              </HStack>
+            )}
           </Box>
+          {debug && <DebugOverlay t={t} frame={frameIndexAt(timeline.times, t)} sample={sample} cue={cue} />}
           <Text textStyle="caption" color="ink.secondary" minH="5" truncate aria-live="off">
-            {latest ? `${clock(latest.second)}  ${describeEvent(latest, lookup)}` : 'Kick-off'}
+            {fresh && cue ? `${clock(cue.at)}  ${caption}` : caption}
           </Text>
 
           <Card gap="3">
@@ -219,6 +267,16 @@ export function MatchViewer({ replay, setup, onNewMatch }: { replay: MatchReplay
                     Skip to full time
                   </Button>
                 )}
+                <Button
+                  size="xs"
+                  variant={debug ? 'subtle' : 'ghost'}
+                  rounded="full"
+                  className="pressable"
+                  aria-pressed={debug}
+                  onClick={() => setDebug(!debug)}
+                >
+                  Debug
+                </Button>
                 <Button size="xs" variant="ghost" rounded="full" className="pressable" onClick={onNewMatch}>
                   New match
                 </Button>
@@ -270,8 +328,8 @@ export function MatchViewer({ replay, setup, onNewMatch }: { replay: MatchReplay
       </Card>
 
       <Text textStyle="caption" color="ink.secondary" textAlign="center">
-        Seed {replay.seed} · engine {replay.engineVersion} · {replay.balanceVersion}. Positions move only between recorded
-        replay frames; every arrow is a recorded pass, carry or shot.
+        Seed {replay.seed} · engine {replay.engineVersion} · {replay.balanceVersion}. Movement comes from the engine’s
+        broadcast track; every line is a recorded pass, carry or shot. Tokens are nudged apart only to stay readable.
       </Text>
     </Stack>
   );

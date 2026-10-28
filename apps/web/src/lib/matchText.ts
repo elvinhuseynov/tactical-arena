@@ -1,7 +1,8 @@
 import type {
-  AfterRegain, Archetype, AttackFocus, BuildUp, Controller, DefensivePosture, DefensiveWidth, FormationLabel, MatchEvent,
-  PublicPlayer, TargetedKind, TeamId,
+  AfterRegain, Archetype, AttackFocus, BroadcastPhase, BuildUp, Controller, DefensivePosture, DefensiveWidth,
+  FormationLabel, MatchEvent, PublicPlayer, TargetedKind, TeamId,
 } from '@tactical-arena/contracts';
+import type { Cue, Sample } from '@/lib/replay';
 
 export const TEAM_NAME: Record<TeamId, string> = { BLUE: 'Blue', RED: 'Red' };
 
@@ -79,4 +80,39 @@ export function describeEvent(e: MatchEvent, players: PlayerLookup): string {
     default:
       return `${who(e.actorId)}: ${e.type.toLowerCase()}`;
   }
+}
+
+/** What a stoppage looks like in words; {@code team} is the side taking it (or the scorer). */
+const PHASE_TEXT: Record<Exclude<BroadcastPhase, 'PLAY'>, (team: string) => string> = {
+  BALL_OUT: () => 'Ball out of play',
+  GOAL: (team) => `Goal for ${team}`,
+  FOUL: (team) => `Foul: free kick to ${team}`,
+  OFFSIDE: (team) => `Offside: free kick to ${team}`,
+  KICKOFF: (team) => `Kick-off to ${team}: players walk back into shape`,
+  CORNER: (team) => `Corner to ${team}: players take up positions`,
+  THROW_IN: (team) => `Throw-in to ${team}`,
+  GOAL_KICK: (team) => `Goal kick to ${team}`,
+  FREE_KICK: (team) => `Free kick to ${team}`,
+  PENALTY: (team) => `Penalty to ${team}`,
+  KEEPER_BALL: (team) => `${team}’s keeper has the ball`,
+};
+
+/** Seconds an event stays as the caption before it gives way to what is happening now. */
+export const CAPTION_SECONDS = 5;
+
+/**
+ * The line under the pitch: the latest event while it is fresh, otherwise the current phase (a stoppage, or who
+ * is on the ball), so it never shows a stale action.
+ */
+export function liveCaption(cue: Cue | null, sample: Sample, t: number, players: PlayerLookup): string {
+  if (cue && t - cue.at <= CAPTION_SECONDS) return describeEvent(cue.event, players);
+  if (sample.phase !== 'PLAY') return PHASE_TEXT[sample.phase](sample.phaseTeam ? TEAM_NAME[sample.phaseTeam] : '—');
+  const holder = sample.holderId ? players.get(sample.holderId) : undefined;
+  if (holder) return `On the ball: #${holder.number} ${holder.name} (${TEAM_NAME[holder.teamId]})`;
+  return cue ? '' : 'Kick-off';
+}
+
+export function phaseLabel(phase: BroadcastPhase): string | null {
+  if (phase === 'PLAY') return null;
+  return phase.charAt(0) + phase.slice(1).toLowerCase().replaceAll('_', ' ');
 }

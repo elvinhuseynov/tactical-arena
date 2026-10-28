@@ -20,20 +20,17 @@ function PenaltyArea({ left }: { left: boolean }) {
   );
 }
 
-/** One footballer; positioned with a transform so it can move every animation frame. */
-export function PlayerDot({ x, y, teamId, number, title, highlight = false }: {
-  x: number;
-  y: number;
+/** One footballer token at SVG coordinates; positioned with a transform so it can move every animation frame. */
+export function PlayerToken({ cx, cy, teamId, number, title }: {
+  cx: number;
+  cy: number;
   teamId: TeamId;
   number: number;
   title: string;
-  highlight?: boolean;
 }) {
-  const { cx, cy } = toSvg(x, y);
   return (
     <g transform={`translate(${cx} ${cy})`}>
       <title>{title}</title>
-      {highlight && <circle r="21" fill="none" stroke="white" strokeOpacity="0.9" strokeWidth="2" />}
       <circle r="15" fill={TEAM_FILL[teamId]} stroke="white" strokeWidth="2.5" />
       <text dy="0.35em" textAnchor="middle" fontSize="13" fontWeight="600" fill="white">
         {number}
@@ -42,9 +39,16 @@ export function PlayerDot({ x, y, teamId, number, title, highlight = false }: {
   );
 }
 
-export function Ball({ x, y }: { x: number; y: number }) {
+/** One footballer at engine coordinates. */
+export function PlayerDot({ x, y, ...rest }: { x: number; y: number; teamId: TeamId; number: number; title: string }) {
   const { cx, cy } = toSvg(x, y);
-  return <circle cx={cx} cy={cy} r="6" fill="white" stroke="#1d1d1f" strokeWidth="1.5" />;
+  return <PlayerToken cx={cx} cy={cy} {...rest} />;
+}
+
+/** The one ball; a dead ball (out of play) is drawn dimmed. */
+export function Ball({ x, y, dead = false }: { x: number; y: number; dead?: boolean }) {
+  const { cx, cy } = toSvg(x, y);
+  return <circle cx={cx} cy={cy} r="6" fill="white" stroke="#1d1d1f" strokeWidth="1.5" opacity={dead ? 0.55 : 1} />;
 }
 
 /** Shirt numbers 1–11 per team, in the engine's slot order (keeper first). */

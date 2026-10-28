@@ -43,6 +43,6 @@ public final class RoundSimulator {
         sim.run();
         MatchState next = sim.nextState();
         MatchStateValidator.validate(next);
-        return new RoundResult(next, sim.events(), sim.summary(), sim.audit(), sim.replay());
+        return new RoundResult(next, sim.events(), sim.summary(), sim.audit(), sim.replay(), sim.broadcast());
     }
 }
