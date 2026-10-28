@@ -1,16 +1,15 @@
 'use client';
 
 import { ChakraProvider } from '@chakra-ui/react';
-import { ThemeProvider } from 'next-themes';
 import type { ReactNode } from 'react';
 import { system } from '@/theme/system';
+import { EmotionRegistry } from './emotion-registry';
 
-export function Provider({ children }: { children: ReactNode }) {
+/** Colour mode follows the OS via a CSS media query (see `theme/system.ts`), so no theme script is needed. */
+export function Provider({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <ChakraProvider value={system}>
-      <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-        {children}
-      </ThemeProvider>
-    </ChakraProvider>
+    <EmotionRegistry>
+      <ChakraProvider value={system}>{children}</ChakraProvider>
+    </EmotionRegistry>
   );
 }

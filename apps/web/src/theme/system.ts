@@ -5,6 +5,11 @@ import { createSystem, defaultConfig, defineConfig } from '@chakra-ui/react';
  * size-specific tracking (tight on display text, neutral on body).
  */
 const config = defineConfig({
+  // Dark styles follow the OS setting through CSS alone. Chakra's default `dark` condition relies on a `.dark`
+  // class set by a client script, which React 19 rejects during hydration.
+  conditions: {
+    dark: '@media (prefers-color-scheme: dark)',
+  },
   globalCss: {
     body: {
       bg: 'surface.canvas',
