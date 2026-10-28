@@ -1,8 +1,9 @@
-import type { PublicMatchView, PublicPlayer } from '@tactical-arena/contracts';
+import type { PublicMatchView, TeamId } from '@tactical-arena/contracts';
+import type { ReactNode } from 'react';
 import { BAND_EDGES, LANE_EDGES, SVG_HEIGHT, SVG_WIDTH, toSvg } from '@/lib/pitchGeometry';
 
 const LINE = 'var(--chakra-colors-pitch-line)';
-const TEAM_FILL = { BLUE: 'var(--chakra-colors-team-blue)', RED: 'var(--chakra-colors-team-red)' } as const;
+export const TEAM_FILL = { BLUE: 'var(--chakra-colors-team-blue)', RED: 'var(--chakra-colors-team-red)' } as const;
 
 function PenaltyArea({ left }: { left: boolean }) {
   const x = (m: number) => (left ? m * 10 : SVG_WIDTH - m * 10);
@@ -19,31 +20,49 @@ function PenaltyArea({ left }: { left: boolean }) {
   );
 }
 
-function PlayerDot({ player, number }: { player: PublicPlayer; number: number }) {
-  const { cx, cy } = toSvg(player.x, player.y);
+/** One footballer; positioned with a transform so it can move every animation frame. */
+export function PlayerDot({ x, y, teamId, number, title, highlight = false }: {
+  x: number;
+  y: number;
+  teamId: TeamId;
+  number: number;
+  title: string;
+  highlight?: boolean;
+}) {
+  const { cx, cy } = toSvg(x, y);
   return (
-    <g>
-      <title>{`${player.name} · ${player.position} · ${player.zone.band}:${player.zone.lane}`}</title>
-      <circle cx={cx} cy={cy} r="15" fill={TEAM_FILL[player.teamId]} stroke="white" strokeWidth="2.5" />
-      <text x={cx} y={cy} dy="0.35em" textAnchor="middle" fontSize="13" fontWeight="600" fill="white">
+    <g transform={`translate(${cx} ${cy})`}>
+      <title>{title}</title>
+      {highlight && <circle r="21" fill="none" stroke="white" strokeOpacity="0.9" strokeWidth="2" />}
+      <circle r="15" fill={TEAM_FILL[teamId]} stroke="white" strokeWidth="2.5" />
+      <text dy="0.35em" textAnchor="middle" fontSize="13" fontWeight="600" fill="white">
         {number}
       </text>
     </g>
   );
 }
 
-/** Schematic 105 × 68 m pitch. Draws only the authoritative positions it is given. */
-export function Pitch({ view }: { view: PublicMatchView }) {
+export function Ball({ x, y }: { x: number; y: number }) {
+  const { cx, cy } = toSvg(x, y);
+  return <circle cx={cx} cy={cy} r="6" fill="white" stroke="#1d1d1f" strokeWidth="1.5" />;
+}
+
+/** Shirt numbers 1–11 per team, in the engine's slot order (keeper first). */
+export function shirtNumbers(players: readonly { id: string; teamId: TeamId }[]): Map<string, number> {
   const numbers = new Map<string, number>();
   for (const team of ['BLUE', 'RED'] as const) {
-    view.players.filter((p) => p.teamId === team).forEach((p, i) => numbers.set(p.id, i + 1));
+    players.filter((p) => p.teamId === team).forEach((p, i) => numbers.set(p.id, i + 1));
   }
-  const ball = toSvg(view.ball.x, view.ball.y);
+  return numbers;
+}
+
+/** Schematic 105 × 68 m pitch markings with the 20-zone grid; children draw on top in SVG decimetres. */
+export function PitchSurface({ label, children }: { label: string; children: ReactNode }) {
   return (
     <svg
       viewBox={`-20 -20 ${SVG_WIDTH + 40} ${SVG_HEIGHT + 40}`}
       role="img"
-      aria-label="Pitch with 22 players in their fixture positions"
+      aria-label={label}
       style={{ width: '100%', height: 'auto', display: 'block' }}
     >
       <rect x="-20" y="-20" width={SVG_WIDTH + 40} height={SVG_HEIGHT + 40} rx="18" fill="var(--chakra-colors-pitch-grass)" />
@@ -62,10 +81,27 @@ export function Pitch({ view }: { view: PublicMatchView }) {
       <circle cx={SVG_WIDTH / 2} cy={SVG_HEIGHT / 2} r="91.5" fill="none" stroke={LINE} strokeWidth="2" />
       <PenaltyArea left />
       <PenaltyArea left={false} />
-      {view.players.map((p) => (
-        <PlayerDot key={p.id} player={p} number={numbers.get(p.id) ?? 0} />
-      ))}
-      <circle cx={ball.cx} cy={ball.cy} r="6" fill="white" stroke="#1d1d1f" strokeWidth="1.5" />
+      {children}
     </svg>
+  );
+}
+
+/** Schematic 105 × 68 m pitch. Draws only the authoritative positions it is given. */
+export function Pitch({ view }: { view: PublicMatchView }) {
+  const numbers = shirtNumbers(view.players);
+  return (
+    <PitchSurface label="Pitch with 22 players in their fixture positions">
+      {view.players.map((p) => (
+        <PlayerDot
+          key={p.id}
+          x={p.x}
+          y={p.y}
+          teamId={p.teamId}
+          number={numbers.get(p.id) ?? 0}
+          title={`${p.name} · ${p.position} · ${p.zone.band}:${p.zone.lane}`}
+        />
+      ))}
+      <Ball x={view.ball.x} y={view.ball.y} />
+    </PitchSurface>
   );
 }

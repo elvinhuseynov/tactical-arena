@@ -3,6 +3,7 @@ import NextLink from 'next/link';
 
 const NAV = [
   { href: '/', label: 'Spike status' },
+  { href: '/match', label: 'Match viewer' },
   { href: '/dev/pitch', label: 'Fixture pitch' },
 ];
 
@@ -19,12 +20,12 @@ export function SiteHeader() {
       borderColor="hairline"
     >
       <Flex maxW="6xl" mx="auto" px={{ base: 4, md: 6 }} h="12" align="center" justify="space-between" gap="4">
-        <Text fontWeight="600" letterSpacing="-0.01em">
+        <Text fontWeight="600" letterSpacing="-0.01em" whiteSpace="nowrap">
           Tactical Arena
         </Text>
-        <HStack gap={{ base: 3, md: 6 }} textStyle="caption">
+        <HStack gap={{ base: 3, md: 6 }} textStyle="caption" overflowX="auto">
           {NAV.map((item) => (
-            <Link key={item.href} asChild color="ink.secondary" _hover={{ color: 'ink.primary' }}>
+            <Link key={item.href} asChild color="ink.secondary" whiteSpace="nowrap" _hover={{ color: 'ink.primary' }}>
               <NextLink href={item.href}>{item.label}</NextLink>
             </Link>
           ))}

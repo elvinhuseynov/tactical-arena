@@ -114,3 +114,50 @@ export type ReplayFrame = {
   possessionTeamId: TeamId | null;
   players: { id: string; x: number; y: number }[];
 };
+
+/* ---------- Match viewer (POST /api/matches and /api/matches/reveal) ---------- */
+
+export type BuildUp = 'SHORT' | 'MIXED' | 'DIRECT';
+export type DefensivePosture = 'LOW' | 'MID' | 'HIGH';
+export type AttackFocus = 'LEFT' | 'CENTER' | 'RIGHT' | 'BALANCED';
+export type DefensiveWidth = 'NARROW' | 'BALANCED' | 'WIDE';
+export type AfterRegain = 'COUNTER' | 'SECURE';
+export type TeamTactics = {
+  buildUp: BuildUp;
+  defensivePosture: DefensivePosture;
+  attackFocus: AttackFocus;
+  defensiveWidth: DefensiveWidth;
+  afterRegain: AfterRegain;
+};
+export type TargetedKind = 'NONE' | 'MARK_PLAYER' | 'TARGET_DEFENDER';
+export type TargetedInput = { kind: TargetedKind; playerId: string | null };
+
+/** `MANUAL` plays the side's tactics all match; the others are bot policies that may change them. */
+export type Controller = 'MANUAL' | 'PASSIVE' | 'REACTIVE' | 'COUNTER' | 'RANDOM';
+
+export type SideSetup = {
+  squad: Archetype;
+  formation: FormationLabel;
+  controller: Controller;
+  tactics: TeamTactics;
+  targeted: TargetedInput;
+  policySeed?: number;
+};
+export type MatchSetup = { seed: number; blue: SideSetup; red: SideSetup };
+
+/** Public shapes only; the orders behind them come from {@link TacticalReveal} after full time. */
+export type MatchReplay = {
+  engineVersion: string;
+  balanceVersion: string;
+  seed: number;
+  kickoff: PublicMatchView;
+  rounds: {
+    summary: RoundSummary;
+    events: MatchEvent[];
+    frames: ReplayFrame[];
+    after: PublicMatchView;
+  }[];
+};
+
+export type RoundPlan = { roundIndex: number; formation: FormationLabel; tactics: TeamTactics; targeted: TargetedInput };
+export type TacticalReveal = { finalScore: PerTeam<number>; plans: PerTeam<RoundPlan[]> };

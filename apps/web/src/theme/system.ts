@@ -6,8 +6,10 @@ import { createSystem, defaultConfig, defineConfig } from '@chakra-ui/react';
  */
 const config = defineConfig({
   // Dark styles follow the OS setting through CSS alone. Chakra's default `dark` condition relies on a `.dark`
-  // class set by a client script, which React 19 rejects during hydration.
+  // class set by a client script, which React 19 rejects during hydration. `light` must move too: Chakra's own
+  // tokens put light values under `:root, .light`, which would outrank the dark media rule.
   conditions: {
+    light: '@media (prefers-color-scheme: light)',
     dark: '@media (prefers-color-scheme: dark)',
   },
   globalCss: {

@@ -19,7 +19,7 @@ Before doing any implementation, read `README.md`, `01_PRODUCT_CHARTER.md`, `02_
 - Tests: JUnit 5 (`cd backend && ./gradlew build`) and Vitest (`npm run test:web`). Only crucial business cases.
 
 ## Workflow
-- Weeks 1–3 are implemented (Week 1 ported to Java; Week 2 TA-008 to TA-013; Week 3 TA-014 to TA-019) and awaiting owner review, including defects D1–D8 in `reports/week3/WEEK3_REPORT.md`. Do not start Week 4 without project-owner review.
+- Weeks 1–3 are implemented (Week 1 ported to Java; Week 2 TA-008 to TA-013; Week 3 TA-014 to TA-019) and awaiting owner review, including defects D1–D8 in `reports/week3/WEEK3_REPORT.md`. Week 4 is approved to start with the match viewer only (D-074, `/match`); the two-manager playable client needs a further owner decision.
 - Any conflicting interpretation or new mechanic must be entered into `DECISIONS.md` with status `PROPOSED` rather than silently implemented.
 - Never use hidden opponent state to power a bot policy that purports to mimic human tactical skill.
 - No direct `strategy A > strategy B` probability bonuses.

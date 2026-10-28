@@ -1,0 +1,76 @@
+package com.tacticalarena.api.matches;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(MatchController.class)
+@Import(MatchService.class)
+class MatchControllerTest {
+    private static final String SETUP = """
+            {"seed": 42,
+             "blue": {"squad": "POSSESSION", "formation": "4-3-3", "controller": "MANUAL",
+                      "tactics": {"buildUp": "DIRECT", "defensivePosture": "HIGH", "attackFocus": "LEFT",
+                                  "defensiveWidth": "NARROW", "afterRegain": "COUNTER"},
+                      "targeted": {"kind": "MARK_PLAYER", "playerId": "RED-COUNTER-10"}},
+             "red": {"squad": "COUNTER", "formation": "4-4-2", "controller": "COUNTER"}}
+            """;
+
+    /** Keys that only exist on private shapes; none may appear anywhere in the replay. */
+    private static final List<String> PRIVATE_KEYS = List.of("activeOrders", "rngState", "privateAudit", "decisions",
+            "ordersUsed", "tactics", "targeted", "targetedOrder");
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Test
+    void replayCoversTheWholeMatchWithPublicShapesOnly() throws Exception {
+        String body = mvc.perform(post("/api/matches").contentType(MediaType.APPLICATION_JSON).content(SETUP))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rounds.length()").value(10))
+                .andExpect(jsonPath("$.kickoff.players.length()").value(22))
+                .andExpect(jsonPath("$.rounds[9].after.phase").value("FULL_TIME"))
+                .andExpect(jsonPath("$.rounds[0].frames[0].players.length()").value(22))
+                .andReturn().getResponse().getContentAsString();
+        for (String key : PRIVATE_KEYS) assertThat(body).doesNotContain("\"" + key + "\"");
+    }
+
+    @Test
+    void revealReplaysTheSameMatch() throws Exception {
+        String replay = mvc.perform(post("/api/matches").contentType(MediaType.APPLICATION_JSON).content(SETUP))
+                .andReturn().getResponse().getContentAsString();
+        mvc.perform(post("/api/matches/reveal").contentType(MediaType.APPLICATION_JSON).content(SETUP))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plans.blue.length()").value(10))
+                .andExpect(jsonPath("$.plans.blue[9].tactics.buildUp").value("DIRECT"))
+                .andExpect(jsonPath("$.plans.blue[0].targeted.kind").value("MARK_PLAYER"))
+                .andExpect(jsonPath("$.finalScore.blue").value(scoreIn(replay, "blue")))
+                .andExpect(jsonPath("$.finalScore.red").value(scoreIn(replay, "red")));
+    }
+
+    @Test
+    void rejectsIllegalTargetedOrder() throws Exception {
+        String ownPlayer = SETUP.replace("RED-COUNTER-10", "BLUE-POSSESSION-10");
+        mvc.perform(post("/api/matches").contentType(MediaType.APPLICATION_JSON).content(ownPlayer))
+                .andExpect(status().isBadRequest());
+    }
+
+    private static int scoreIn(String replay, String team) {
+        int after = replay.lastIndexOf("\"after\"");
+        int score = replay.indexOf("\"score\"", after);
+        int key = replay.indexOf("\"" + team + "\":", score) + team.length() + 3;
+        int end = key;
+        while (Character.isDigit(replay.charAt(end))) end++;
+        return Integer.parseInt(replay.substring(key, end));
+    }
+}

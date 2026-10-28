@@ -21,12 +21,13 @@ describe('pitch geometry', () => {
   it('renders exactly one dot per footballer at its authoritative position', () => {
     const view = sampleView();
     const { container } = render(<Pitch view={view} />);
-    const dots = [...container.querySelectorAll('g > circle[r="15"]')];
+    const dots = [...container.querySelectorAll('g[transform]')].filter((g) => g.querySelector('circle[r="15"]'));
     expect(dots).toHaveLength(22);
     view.players.forEach((p, i) => {
       const { cx, cy } = toSvg(p.x, p.y);
-      expect(Number(dots[i].getAttribute('cx'))).toBeCloseTo(cx);
-      expect(Number(dots[i].getAttribute('cy'))).toBeCloseTo(cy);
+      const [x, y] = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(dots[i].getAttribute('transform') ?? '')!.slice(1).map(Number);
+      expect(x).toBeCloseTo(cx);
+      expect(y).toBeCloseTo(cy);
     });
   });
 });
