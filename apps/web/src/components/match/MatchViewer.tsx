@@ -14,8 +14,8 @@ import {
   actionsAt, buildTimeline, clock, lastEventAt, roundIndexAt, sampleAt, scoreAt, sumStats,
 } from '@/lib/replay';
 
-/** Simulated seconds per real second. 30× plays a nine-minute round in 18 s. */
-const SPEEDS = [15, 30, 60, 120] as const;
+/** Simulated seconds per real second. 10× plays a nine-minute round in 54 s; 3× is for following single moves. */
+const SPEEDS = [3, 10, 30, 60, 120] as const;
 const HALF_TIME = 2700;
 
 const MemoKeyMoments = memo(KeyMoments);
@@ -63,7 +63,7 @@ export function MatchViewer({ replay, setup, onNewMatch }: { replay: MatchReplay
 
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(() => !prefersReducedMotion());
-  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(30);
+  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(10);
   const [reveal, setReveal] = useState<TacticalReveal | null>(null);
   const [revealError, setRevealError] = useState<string | null>(null);
 
