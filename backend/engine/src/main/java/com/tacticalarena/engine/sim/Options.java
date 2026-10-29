@@ -115,7 +115,7 @@ final class Options {
             Body challenger = Positioning.nearest(sim.team(h.team.opponent()).stream().filter(b -> !b.keeper()).toList(), r.x, r.y);
             if (challenger != null && Pitch.meters(challenger.x, challenger.y, r.x, r.y) <= p.aerialRadiusMeters()) {
                 aerialWin = Models.sigmoid(p.aerialBias() + sim.config.setPieces().duelSkill()
-                        * (r.ballControl() * r.fitness() - challenger.defending() * challenger.fitness()) / 20.0);
+                        * (r.heading() * r.fitness() - challenger.heading() * challenger.fitness()) / 20.0);
                 success *= aerialWin;
             }
         }

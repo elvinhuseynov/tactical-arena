@@ -62,7 +62,9 @@ public record EngineBalanceConfig(
      *                           depth and {@code farPostOffsetY} from the centre (D-065)
      * @param edgeArrivalRelX    ... and the second-nearest CM/AM arrives centrally at this depth (edge of the box)
      * @param markedDriftMeters  a striker with an opponent this close drifts {@code markedDriftUnits} sideways, away
-     *                           from him, dragging the marker and opening the centre for runners (D-070)
+     *                           from him, dragging the marker and opening the centre for runners (D-070). The drift
+     *                           is 0 since balance-0.6.3: it reacted instantly, so no marker could ever stay with
+     *                           him and man-marking did nothing (D-081)
      * @param minCarrierGapMeters right after an action, an opponent closer than this to the ball carrier steps out to
      *                           it (D-077)
      * @param minTeammateGapMeters in open play, two outfield teammates' targets closer than this are pushed apart; the
@@ -127,7 +129,7 @@ public record EngineBalanceConfig(
      * pressure counts only above {@code receiverPressureFree} (about one tight marker), so density, not a single
      * marker, makes entries fail (D-066). A LONG or SWITCH pass whose receiver has a defender within
      * {@code aerialRadiusMeters} is an aerial duel: logistic({@code aerialBias} + SetPieces.duelSkill × (receiver
-     * control − defender defending) / 20); a lost duel leaves a contested second ball (D-069).
+     * heading − defender heading) / 20, D-081); a lost duel leaves a contested second ball (D-069).
      */
     public record Passing(double maxMeters, double bias, double skill, double pressure, double lengthPer10m,
                           double laneBlocked, double laneOpenMeters, double receiverControl,
@@ -189,8 +191,9 @@ public record EngineBalanceConfig(
 
     /**
      * Set pieces (D-059). Corners come from deflected misses and parried saves; a delivery is an aerial duel between
-     * the attacking side's best finisher and the defending side's best defender, logistic({@code deliveryBias} +
-     * {@code duelSkill} × rating gap / 20); a won duel is a header (chance quality − {@code headerPenalty} logit,
+     * the attacking side's best header in the box and the defending side's best header in the box (heading, D-081),
+     * logistic({@code deliveryBias} + {@code duelSkill} × heading gap / 20); a won duel is a header (chance quality from
+     * the header's heading rating − {@code headerPenalty} logit,
      * assuming {@code boxPressure} and {@code boxBlockers}). A share of tackles are fouls: free kick, or a penalty
      * inside the area (defenders foul {@code boxFoulFactor} as often there). Central free kicks within range may be shot
      * over a wall ({@code wallPenalty} logit). Duellists move at most {@code Movement.collectSeconds} toward the ball;
@@ -215,13 +218,13 @@ public record EngineBalanceConfig(
 
     public static EngineBalanceConfig defaults() {
         return new EngineBalanceConfig(
-                "balance-0.6.2-unvalidated",
-                new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.34, 0.8, 0.95, 2.0, 2400, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0, 2050, 500, 2.0, 9200, 1200, 7900, 3.5, 2000, 1.0, 2.0),
+                "balance-0.6.3-unvalidated",
+                new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.34, 0.8, 0.95, 2.0, 2400, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0, 2050, 500, 2.0, 9200, 1200, 7900, 3.5, 0, 1.0, 2.0),
                 new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6, 12.0, 1.5, 1.5, 2.1, 25.0, 3.0, 5.0, 0.4, 3.0),
                 new Choice(0.55, 0.5, 1.6, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.23, 0.8, -1.65, 8.0, 0.35, -1.0, 3.0, 3500),
                 new Passing(50, 4.1, 0.6, 0.6, 0.5, 0.9, 4.0, 0.3, 10.5, 30, 800, 4000, 0.6, 1500, 0.08, 7.0, 0.8, 2200, 0.15, 3.5, 0.4),
                 new Carrying(900, -400, 0.6, 0.5, 0.4, 1.1),
-                new Shooting(30, 7000, 2.15, 0.15, 0.5, 0.4, 0.35, 0.3, 0.4, 0.8, 0.4, 2.0, 0.4),
+                new Shooting(30, 7000, 2.1, 0.15, 0.5, 0.4, 0.35, 0.3, 0.4, 0.8, 0.4, 2.0, 0.4),
                 new Stamina(0.45, 0.22, 2.0, 1.3, 0.6, 0.3, 0.6, 0.25, 4000),
                 new Offside(100, 260, 100),
                 new Timing(3, 4, 5, 5, 5, 4, 4, 3, 3, 60, 25, 7, 15, 12),

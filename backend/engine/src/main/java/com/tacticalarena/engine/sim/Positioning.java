@@ -167,7 +167,10 @@ final class Positioning {
         return new double[]{Pitch.rel(b.team, Math.min(s.x(), maxX)), Pitch.rel(b.team, s.y())};
     }
 
-    /** Corner or crossed free kick: attackers walk into the box, two stay back; defenders fill their own box. */
+    /**
+     * Corner or crossed free kick: attackers walk into the box, centre-backs included (they are the best headers,
+     * D-081), and the two full-backs stay back; defenders fill their own box.
+     */
     private static void assignSetPiece(Sim sim, TeamId attack) {
         double[] boxY = {3800, 6200, 4600, 5400, 5000, 4200, 5800, 3400, 6600};
         int a = 0;
@@ -183,7 +186,7 @@ final class Positioning {
             if (b.keeper()) {
                 rx = Formations.GOALKEEPER_X + 2000;
                 ry = 5000;
-            } else if (b.position() == Position.CB) {
+            } else if (b.position() == Position.FB) {
                 rx = 5200;
                 ry = b.base.slot() % 2 == 0 ? 4000 : 6000;
             } else {

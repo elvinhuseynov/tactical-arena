@@ -171,28 +171,34 @@ class TacticalBehaviourTest {
     }
 
     @Test
-    void markingTheStrikerCutsTheChancesHeCreates() {
-        // The marked striker drifts to drag his marker (D-070): he still receives, but in worse places, so the
-        // measure is the chance quality of his own shots.
+    void markingTheStrikerCutsThePassesAndShotsHeGets() {
+        // One fixed marker stays goal-side of the striker while he is in the own half and on the leash (D-077); the
+        // striker no longer drifts away for free (D-081), so fewer passes reach him and he shoots less. The cost is the
+        // marker's empty zone, which the sweep and marking suites measure.
         Function<MatchState, String> redStriker = s -> s.players().stream()
                 .filter(p -> p.teamId() == TeamId.RED && p.position() == Position.ST).findFirst().orElseThrow().id();
-        Function<List<RoundResult>, Double> received = rounds -> {
-            String target = redStriker.apply(rounds.get(0).nextState());
-            return events(rounds, TeamId.RED, EventType.SHOT).stream()
-                    .filter(e -> target.equals(e.actorId())).mapToDouble(e -> num(e, "chanceQuality")).sum();
-        };
-        // A striker's shots are rare events: over 120 full matches marking cuts his chance quality by ~10%
-        // (balance-0.6.1); 24 matches are too few to see an effect that size, so measure over all 120.
-        double free = 0;
-        double marked = 0;
-        for (long seed = 1; seed <= 120; seed++) {
+        int[] free = new int[2];
+        int[] marked = new int[2];
+        for (long seed = 1; seed <= 60; seed++) {
             MatchState start = Matches.mirroredFixture(seed);
+            String target = redStriker.apply(start);
             ManagerOrders blue = start.activeOrders().blue();
-            free += received.apply(Matches.play(start, Map.of(), MatchState.ROUNDS));
-            marked += received.apply(Matches.play(start, Map.of(TeamId.BLUE, new ManagerOrders(blue.formation(),
-                    blue.tactics(), new TargetedOrder.MarkPlayer(redStriker.apply(start)))), MatchState.ROUNDS));
+            count(Matches.play(start, Map.of(), MatchState.ROUNDS), target, free);
+            count(Matches.play(start, Map.of(TeamId.BLUE, new ManagerOrders(blue.formation(), blue.tactics(),
+                    new TargetedOrder.MarkPlayer(target))), MatchState.ROUNDS), target, marked);
         }
-        assertTrue(marked < free * 0.95, "marked striker chance quality " + marked + " vs free " + free);
+        assertTrue(marked[0] < free[0] * 0.8, "marked striker received " + marked[0] + " passes vs " + free[0] + " free");
+        assertTrue(marked[1] < free[1] * 0.95, "marked striker took " + marked[1] + " shots vs " + free[1] + " free");
+    }
+
+    /** Adds the completed passes {@code player} received and the shots he took to {@code tally}. */
+    private static void count(List<RoundResult> rounds, String player, int[] tally) {
+        for (RoundResult r : rounds) {
+            for (MatchEvent e : r.events()) {
+                if (e.type() == EventType.PASS && player.equals(e.targetId()) && Boolean.TRUE.equals(e.evidence().get("completed"))) tally[0]++;
+                if (e.type() == EventType.SHOT && player.equals(e.actorId())) tally[1]++;
+            }
+        }
     }
 
 }

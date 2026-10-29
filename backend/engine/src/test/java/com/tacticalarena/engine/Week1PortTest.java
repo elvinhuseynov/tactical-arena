@@ -86,11 +86,12 @@ class Week1PortTest {
                 assertEquals(e.get("y").asInt(), p.y(), p.id());
             }
             // POSSESSION/COUNTER outfield modifiers were rebalanced in balance-0.4.0 (D-055); the port itself is
-            // still proven by the unchanged BALANCED players and every goalkeeper.
+            // still proven by the unchanged BALANCED players and every goalkeeper. Heading was added after the port
+            // (D-081), so only the Week 1 attributes are compared.
             if (p.id().contains("-BALANCED-") || p.isGoalkeeper()) {
                 List<Integer> attrs = new ArrayList<>();
                 e.get("attributes").forEach(v -> attrs.add(v.asInt()));
-                assertEquals(attrs, p.attributes().values(), p.id());
+                assertEquals(attrs, p.attributes().values().subList(0, attrs.size()), p.id());
             }
         }
     }

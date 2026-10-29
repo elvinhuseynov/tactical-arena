@@ -8,6 +8,8 @@ import com.tacticalarena.engine.model.FormationId;
 import com.tacticalarena.engine.model.ManagerOrders;
 import com.tacticalarena.engine.model.MatchEvent;
 import com.tacticalarena.engine.model.MatchState;
+import com.tacticalarena.engine.model.OutfieldAttributes;
+import com.tacticalarena.engine.model.PlayerState;
 import com.tacticalarena.engine.model.ReplayFrame;
 import com.tacticalarena.engine.model.RoundResult;
 import com.tacticalarena.engine.model.TargetedOrder;
@@ -21,7 +23,10 @@ import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** D-077: laws at restarts, space around the ball carrier, and man-marking that keeps the back line intact. */
+/**
+ * D-077: laws at restarts, space around the ball carrier, and man-marking that keeps the back line intact. D-081:
+ * heading decides set-piece duels.
+ */
 class SetPieceRulesTest {
     private static List<RoundResult> matches() {
         return LongStream.rangeClosed(1, 8).boxed().flatMap(seed -> Matches.fullMatch(seed).stream()).toList();
@@ -141,5 +146,34 @@ class SetPieceRulesTest {
             }
         }
         return sum / n;
+    }
+
+    @Test
+    void betterHeadersWinMoreSetPieceDuels() {
+        // Same squads and seeds; only BLUE's heading is raised by 20, so any gap in deliveries won is heading's doing.
+        int[] won = new int[2];
+        int[] taken = new int[2];
+        for (long seed = 1; seed <= 24; seed++) {
+            MatchState base = Matches.mirroredFixture(seed);
+            List<PlayerState> players = base.players().stream().map(p -> p.teamId() == TeamId.BLUE
+                    && p.attributes() instanceof OutfieldAttributes a ? new PlayerState(p.id(), p.name(), p.teamId(),
+                    p.position(), p.slot(), p.role(), p.zone(), p.x(), p.y(), p.energy(), new OutfieldAttributes(a.pace(),
+                    a.passing(), a.ballControl(), a.finishing(), a.defending(), a.stamina(), Math.min(100, a.heading() + 20)))
+                    : p).toList();
+            MatchState start = new MatchState(base.engineVersion(), base.balanceVersion(), 0, 0, base.score(), base.ball(),
+                    base.possessionTeamId(), players, base.activeOrders(), base.firstHalfKickoff(), base.rngState());
+            for (RoundResult r : Matches.play(start, Map.of(), MatchState.ROUNDS)) {
+                for (MatchEvent e : r.events()) {
+                    if (e.type() != EventType.PASS || e.evidence().get("setPiece") == null) continue;
+                    int side = e.teamId().ordinal();
+                    taken[side]++;
+                    if (Boolean.TRUE.equals(e.evidence().get("completed"))) won[side]++;
+                }
+            }
+        }
+        double blue = (double) won[TeamId.BLUE.ordinal()] / taken[TeamId.BLUE.ordinal()];
+        double red = (double) won[TeamId.RED.ordinal()] / taken[TeamId.RED.ordinal()];
+        assertTrue(taken[0] > 50 && taken[1] > 50, "too few deliveries");
+        assertTrue(blue > red + 0.1, "BLUE (heading +20) won " + blue + " of deliveries, RED " + red);
     }
 }

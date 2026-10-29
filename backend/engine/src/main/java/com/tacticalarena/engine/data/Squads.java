@@ -21,7 +21,7 @@ import java.util.Map;
 
 /** Three fixed fictional squads (D-010). Relative squad strength has NOT been validated. */
 public final class Squads {
-    public static final String ENGINE_VERSION = "0.6.2-zone-v0";
+    public static final String ENGINE_VERSION = "0.6.3-zone-v0";
 
     private static final Map<Archetype, List<String>> NAMES = new EnumMap<>(Map.of(
             Archetype.BALANCED, List.of("N. Grant", "A. Keller", "S. Mendes", "D. Fischer", "M. Duarte", "I. Rahman",
@@ -32,24 +32,24 @@ public final class Squads {
                     "V. Cole", "A. Vega", "C. Ortiz", "R. Novak", "F. Bello")));
 
     private static final Map<Position, OutfieldAttributes> BASE = new EnumMap<>(Map.of(
-            Position.CB, new OutfieldAttributes(60, 65, 61, 35, 83, 75),
-            Position.FB, new OutfieldAttributes(77, 69, 68, 46, 73, 81),
-            Position.DM, new OutfieldAttributes(67, 81, 78, 53, 79, 79),
-            Position.CM, new OutfieldAttributes(68, 81, 79, 65, 64, 77),
-            Position.AM, new OutfieldAttributes(73, 82, 85, 72, 40, 73),
-            Position.W, new OutfieldAttributes(85, 67, 79, 73, 39, 79),
-            Position.ST, new OutfieldAttributes(79, 59, 76, 84, 31, 75)));
+            Position.CB, new OutfieldAttributes(60, 65, 61, 35, 83, 75, 80),
+            Position.FB, new OutfieldAttributes(77, 69, 68, 46, 73, 81, 62),
+            Position.DM, new OutfieldAttributes(67, 81, 78, 53, 79, 79, 68),
+            Position.CM, new OutfieldAttributes(68, 81, 79, 65, 64, 77, 60),
+            Position.AM, new OutfieldAttributes(73, 82, 85, 72, 40, 73, 50),
+            Position.W, new OutfieldAttributes(85, 67, 79, 73, 39, 79, 52),
+            Position.ST, new OutfieldAttributes(79, 59, 76, 84, 31, 75, 74)));
 
     private static final Map<Archetype, KeeperAttributes> KEEPERS = new EnumMap<>(Map.of(
             Archetype.BALANCED, new KeeperAttributes(80, 72, 79),
             Archetype.POSSESSION, new KeeperAttributes(75, 84, 78),
             Archetype.COUNTER, new KeeperAttributes(83, 64, 80)));
 
-    /** Additive modifiers: pace, passing, ballControl, finishing, defending, stamina. */
+    /** Additive modifiers: pace, passing, ballControl, finishing, defending, stamina, heading. */
     private static final Map<Archetype, OutfieldAttributes> MODIFIERS = new EnumMap<>(Map.of(
-            Archetype.BALANCED, new OutfieldAttributes(0, 0, 0, 0, 0, 0),
-            Archetype.POSSESSION, new OutfieldAttributes(-2, 13, 6, -2, 0, 0),
-            Archetype.COUNTER, new OutfieldAttributes(1, -3, -3, 1, 0, 3)));
+            Archetype.BALANCED, new OutfieldAttributes(0, 0, 0, 0, 0, 0, 0),
+            Archetype.POSSESSION, new OutfieldAttributes(-2, 13, 6, -2, 0, 0, 0),
+            Archetype.COUNTER, new OutfieldAttributes(1, -3, -3, 1, 0, 3, 0)));
 
     private Squads() {
     }
@@ -63,7 +63,8 @@ public final class Squads {
         OutfieldAttributes m = MODIFIERS.get(archetype);
         return new OutfieldAttributes(bounded(b.pace() + m.pace()), bounded(b.passing() + m.passing()),
                 bounded(b.ballControl() + m.ballControl()), bounded(b.finishing() + m.finishing()),
-                bounded(b.defending() + m.defending()), bounded(b.stamina() + m.stamina()));
+                bounded(b.defending() + m.defending()), bounded(b.stamina() + m.stamina()),
+                bounded(b.heading() + m.heading()));
     }
 
     public static List<PlayerState> createTeam(TeamId team, Archetype archetype, FormationId formation) {

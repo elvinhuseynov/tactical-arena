@@ -21,16 +21,16 @@ public final class ObservationalCounterPolicy implements Policy {
     private static final int WINDOW = 2;
     private static final int LATE_ROUNDS = 6;
     // Perception scales, set at the midpoints of what each opponent setting looks like against a passive side
-    // under balance-0.6.2, measured by `lab scales` (a human learns these by watching). They are judgement
+    // under balance-0.6.3, measured by `lab scales` (a human learns these by watching). They are judgement
     // thresholds, not engine rules.
-    private static final double LOW_LINE_M = 23.7;
-    private static final double HIGH_LINE_M = 29.6;
-    private static final double HIGH_PRESSURE = 1.00;
+    private static final double LOW_LINE_M = 23.9;
+    private static final double HIGH_LINE_M = 29.75;
+    private static final double HIGH_PRESSURE = 0.97;
     private static final double SHORT_PASSING_M = 20.1;
     private static final double LONG_PASSING_M = 24.0;
     private static final double FLANK_SHARE = 0.42;
-    private static final double CENTRAL_SHARE = 0.48;
-    private static final double WIDE_SHARE = 0.65;
+    private static final double CENTRAL_SHARE = 0.55;
+    private static final double WIDE_SHARE = 0.61;
 
     @Override
     public String name() {

@@ -82,6 +82,11 @@ final class Body {
         return keeper() ? config.keeperProxies().finishing() : out().finishing();
     }
 
+    /** In the air a keeper catches, so his handling stands in for heading. */
+    int heading() {
+        return keeper() ? gk().handling() : out().heading();
+    }
+
     int defending() {
         return keeper() ? 0 : out().defending();
     }

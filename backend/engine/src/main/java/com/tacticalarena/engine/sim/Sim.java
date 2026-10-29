@@ -706,10 +706,24 @@ final class Sim {
         return b.relX() >= Pitch.SIZE - Pitch.unitsX(16.5) && Math.abs(b.relY() - 5000) <= 20.16 / Pitch.WIDTH_M * Pitch.SIZE;
     }
 
+    /** Best header of {@code team} standing in the penalty area that {@code attack} is attacking. */
+    private Body bestInBox(TeamId team, TeamId attack, Body except) {
+        Body inBox = best(team, except, Body::heading, b -> {
+            double rx = Pitch.rel(attack, b.x);
+            return rx >= Pitch.SIZE - Pitch.unitsX(16.5) && Math.abs(Pitch.rel(attack, b.y) - 5000) <= 20.16 / Pitch.WIDTH_M * Pitch.SIZE;
+        });
+        return inBox != null ? inBox : best(team, except, Body::heading);
+    }
+
     private Body best(TeamId team, Body except, java.util.function.ToIntFunction<Body> rating) {
+        return best(team, except, rating, b -> true);
+    }
+
+    private Body best(TeamId team, Body except, java.util.function.ToIntFunction<Body> rating,
+                      java.util.function.Predicate<Body> eligible) {
         Body best = null;
         for (Body b : team(team)) {
-            if (b.keeper() || b == except) continue;
+            if (b.keeper() || b == except || !eligible.test(b)) continue;
             if (best == null || rating.applyAsInt(b) * b.fitness() > rating.applyAsInt(best) * best.fitness()) best = b;
         }
         return best;
@@ -731,18 +745,21 @@ final class Sim {
         delivery(attack, taker, "CORNER");
     }
 
-    /** Ball into the box: the attackers' best finisher contests it with the defenders' best defender. */
+    /**
+     * Ball into the box: the attackers' best header in the box contests it with the defenders' best header in the box
+     * (D-081); if nobody is in the box yet, the best header on each side.
+     */
     private void delivery(TeamId attack, Body taker, String kind) {
         EngineBalanceConfig.SetPieces sp = config.setPieces();
         TeamId defending = attack.opponent();
         double x = Pitch.rel(attack, 9300);
         double y = Pitch.rel(attack, 5000 + rng.symmetric(1200));
-        Body attacker = best(attack, taker, Body::finishing);
-        Body defender = best(defending, null, Body::defending);
+        Body attacker = bestInBox(attack, attack, taker);
+        Body defender = bestInBox(defending, attack, null);
         // Both attack the ball while it is in the air; neither may cover more ground than collectSeconds allows.
         double gap = approach(attacker, x, y) - approach(defender, Pitch.rel(attack, Pitch.rel(attack, x) + 100), y);
         double p = Models.sigmoid(sp.deliveryBias() + sp.duelSkill()
-                * (attacker.finishing() * attacker.fitness() - defender.defending() * defender.fitness()) / 20.0
+                * (attacker.heading() * attacker.fitness() - defender.heading() * defender.fitness()) / 20.0
                 - sp.arrivalGapPerMeter() * gap);
         boolean won = rng.next() < p;
         Option cross = new Option(Option.Kind.CROSS, attacker, x, y, Pitch.meters(taker.x, taker.y, x, y),
@@ -824,7 +841,7 @@ final class Sim {
             double pressure = header ? sp.boxPressure() : 0;
             int blockers = header ? sp.boxBlockers() : 0;
             double open = Models.chanceQuality(s, shooter.relX(), shooter.relY(), pressure, blockers,
-                    shooter.finishing(), shooter.fitness(), shotStopping);
+                    header ? shooter.heading() : shooter.finishing(), shooter.fitness(), shotStopping);
             q = Models.sigmoid(Models.logit(open) - (header ? sp.headerPenalty() : sp.wallPenalty()));
         }
         Option shot = new Option(Option.Kind.SHOT, null, Pitch.rel(shooter.team, Pitch.SIZE), Pitch.rel(shooter.team, 5000),

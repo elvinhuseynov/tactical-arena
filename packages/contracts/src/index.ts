@@ -28,6 +28,8 @@ export type OutfieldAttributes = {
   finishing: number;
   defending: number;
   stamina: number;
+  /** Winning and directing the ball in the air (D-081). */
+  heading: number;
 };
 export type KeeperAttributes = { shotStopping: number; distribution: number; handling: number };
 
