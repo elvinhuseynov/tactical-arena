@@ -24,7 +24,8 @@ public record EngineBalanceConfig(
         KeeperProxies keeperProxies,
         Outlets outlets,
         SetPieces setPieces,
-        Restarts restarts) {
+        Restarts restarts,
+        Crossing crossing) {
 
     /**
      * @param postureShift      team-frame x shift of the outfield block for LOW / HIGH posture (MID = 0)
@@ -216,22 +217,39 @@ public record EngineBalanceConfig(
                            int maxWaitSeconds) {
     }
 
+    /**
+     * Open-play crosses and cut-backs (D-082). A holder wide of the penalty area at {@code minRelX} or deeper may cross
+     * to the near post, the penalty spot or the far post, attacked by the onside teammate who gets there first.
+     * Delivery accuracy is logistic({@code accuracyBias} + {@code skill} × passing skill − {@code pressure} × his
+     * pressure − {@code lengthPer10m} per 10 m); the target then duels the defender who gets there first in the air
+     * (logistic({@code duelBias} + SetPieces.duelSkill × heading gap / 20 − SetPieces.arrivalGapPerMeter × how much later
+     * he arrives)). A won duel is a header (chance quality from heading, at least the set-piece box pressure and blockers,
+     * − SetPieces.headerPenalty). An inaccurate cross goes to the defence; a lost duel leaves a second ball at the edge of
+     * the box that neither duellist can reach. {@code choiceBias} is the cross's utility offset. A holder at
+     * {@code cutBackMinRelX} or deeper, wide of the centre, may cut the ball back along the ground to a teammate
+     * arriving behind him near the box, who shoots first time; only defenders level or in front of him press him.
+     */
+    public record Crossing(int minRelX, double accuracyBias, double skill, double pressure, double lengthPer10m,
+                           double duelBias, double choiceBias, int cutBackMinRelX) {
+    }
+
     public static EngineBalanceConfig defaults() {
         return new EngineBalanceConfig(
-                "balance-0.6.3-unvalidated",
+                "balance-0.6.4-unvalidated",
                 new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.34, 0.8, 0.95, 2.0, 2400, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0, 2050, 500, 2.0, 9200, 1200, 7900, 3.5, 0, 1.0, 2.0),
                 new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6, 12.0, 1.5, 1.5, 2.1, 25.0, 3.0, 5.0, 0.4, 3.0),
                 new Choice(0.55, 0.5, 1.6, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.23, 0.8, -1.65, 8.0, 0.35, -1.0, 3.0, 3500),
                 new Passing(50, 4.1, 0.6, 0.6, 0.5, 0.9, 4.0, 0.3, 10.5, 30, 800, 4000, 0.6, 1500, 0.08, 7.0, 0.8, 2200, 0.15, 3.5, 0.4),
                 new Carrying(900, -400, 0.6, 0.5, 0.4, 1.1),
-                new Shooting(30, 7000, 2.1, 0.15, 0.5, 0.4, 0.35, 0.3, 0.4, 0.8, 0.4, 2.0, 0.4),
+                new Shooting(30, 7000, 2.05, 0.15, 0.5, 0.4, 0.35, 0.3, 0.4, 0.8, 0.4, 2.0, 0.4),
                 new Stamina(0.45, 0.22, 2.0, 1.3, 0.6, 0.3, 0.6, 0.25, 4000),
                 new Offside(100, 260, 100),
                 new Timing(3, 4, 5, 5, 5, 4, 4, 3, 3, 60, 25, 7, 15, 12),
                 new KeeperProxies(50, 20, 70),
                 new Outlets(60, 0.4, 2.0, 0.5, -0.3, 400),
-                new SetPieces(0.6, 0.5, 25, -1.0, 0.4, 0.8, 1.5, 2, 0.2, 15, 7300, 2500, 0.5, 1.5, 1.0, 40, 0.25, 0.3),
-                new Restarts(9.15, 2.0, 100, 10));
+                new SetPieces(0.6, 0.5, 25, -1.0, 0.4, 1.2, 1.5, 2, 0.2, 15, 7300, 2500, 0.5, 1.5, 1.0, 40, 0.25, 0.3),
+                new Restarts(9.15, 2.0, 100, 10),
+                new Crossing(7400, 1.5, 0.6, 0.6, 0.3, 0.0, 1.2, 8600));
     }
 
     /** SHA-256 over the canonical record rendering; attached to every round audit (spec §1.8). */

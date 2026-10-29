@@ -31,7 +31,7 @@ class RoundSimulatorTest {
             "passerPressure", "laneOpenness", "receiverPressure", "completed", "offside", "depthBehindLineMeters",
             "raceMarginMeters", "zone", "carryType", "pressure", "nearestDefenderMeters", "meters", "lostBand",
             "regainBand", "distanceMeters", "lateralMeters", "chanceQuality", "secondsSinceRegain", "outcome", "held",
-            "scoreBlue", "scoreRed", "restart", "energy", "blockers", "outlet", "outOfPlay", "setPiece", "header", "deflected", "parriedOut", "foul", "aerialDuel", "headerWon");
+            "scoreBlue", "scoreRed", "restart", "energy", "blockers", "outlet", "outOfPlay", "setPiece", "header", "deflected", "parriedOut", "foul", "aerialDuel", "headerWon", "accuracy", "headerWinProbability");
 
     @Test
     void sameInputsGiveIdenticalMatchesAndSeedsMatter() {
@@ -234,7 +234,7 @@ class RoundSimulatorTest {
         EngineBalanceConfig base = Matches.CONFIG;
         EngineBalanceConfig other = new EngineBalanceConfig("balance-other", base.movement(), base.pressing(),
                 base.choice(), base.passing(), base.carrying(), base.shooting(), base.stamina(), base.offside(),
-                base.timing(), base.keeperProxies(), base.outlets(), base.setPieces(), base.restarts());
+                base.timing(), base.keeperProxies(), base.outlets(), base.setPieces(), base.restarts(), base.crossing());
         assertThrows(IllegalStateException.class, () -> RoundSimulator.simulateRound(start, Map.of(), other));
         assertNotEquals(base.hash(), other.hash());
     }

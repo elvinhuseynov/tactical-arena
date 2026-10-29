@@ -90,12 +90,29 @@ final class Realism {
                     case DRIBBLE -> t.add("carries", 1);
                     case PASS -> {
                         if (Boolean.TRUE.equals(e.evidence().get("offside"))) t.add("offsides", 1);
+                        Object type = e.evidence().get("passType");
+                        boolean done = Boolean.TRUE.equals(e.evidence().get("completed"));
+                        if ("CROSS".equals(type) && e.evidence().get("setPiece") == null) {
+                            t.add("open-play crosses", 1);
+                            if (done) t.add("crosses won", 1);
+                        }
+                        if ("CUTBACK".equals(type)) {
+                            t.add("cut-backs", 1);
+                            if (done) t.add("cut-backs completed", 1);
+                        }
                     }
                     case SHOT -> {
                         t.shots++;
                         cq += ((Number) e.evidence().get("chanceQuality")).doubleValue();
                         distance += ((Number) e.evidence().get("distanceMeters")).doubleValue();
                         t.shooters.merge(positions.get(e.actorId()), 1, Integer::sum);
+                        if (e.evidence().get("setPiece") == null) {
+                            t.add("open-play shots", 1);
+                            if (Boolean.TRUE.equals(e.evidence().get("header"))) {
+                                t.add("open-play headers", 1);
+                                t.add("open-play header quality", ((Number) e.evidence().get("chanceQuality")).doubleValue());
+                            }
+                        }
                     }
                     case GOAL -> {
                         t.goals++;
@@ -221,6 +238,13 @@ final class Realism {
                         m.getOrDefault("encroachments", 0.0), m.getOrDefault("restarts checked", 0.0)), "0 (law)"},
                 {"Attackers in the box when a goal kick is taken", String.format(Locale.ROOT, "%.0f in %.0f goal kicks",
                         m.getOrDefault("attackers in box at goal kicks", 0.0), m.getOrDefault("goal kicks", 0.0)), "0 (law)"},
+                {"Open-play crosses (share won in the air)", String.format(Locale.ROOT, "%.1f (%.0f%%)", m.getOrDefault("open-play crosses", 0.0) / n,
+                        100 * m.getOrDefault("crosses won", 0.0) / Math.max(1, m.getOrDefault("open-play crosses", 0.0))), "≈ 30–40 (≈ 20–25%)"},
+                {"Cut-backs (completed)", String.format(Locale.ROOT, "%.1f (%.0f%%)", m.getOrDefault("cut-backs", 0.0) / n,
+                        100 * m.getOrDefault("cut-backs completed", 0.0) / Math.max(1, m.getOrDefault("cut-backs", 0.0))), "—"},
+                {"Headers among open-play shots (mean chance quality)", String.format(Locale.ROOT, "%.1f%% (%.3f)", 100 * m.getOrDefault("open-play headers", 0.0)
+                        / Math.max(1, m.getOrDefault("open-play shots", 0.0)), m.getOrDefault("open-play header quality", 0.0)
+                        / Math.max(1, m.getOrDefault("open-play headers", 0.0))), "≈ 15–25% (≈ 0.10)"},
                 {"Open-play frames with two teammates within 1.5 m", share(m, "teammate clump frames"), "rare"},
                 {"Open-play frames with 3+ defenders within 4 m of the ball", share(m, "press pile frames"), "rare"},
                 {"Open-play frames with a defender on top of an attacker away from the ball (< 1 m)", share(m, "overlap frames"), "rare"},

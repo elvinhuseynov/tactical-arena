@@ -128,7 +128,7 @@ final class Sim {
         return pressureAt(b.team.opponent(), b.x, b.y);
     }
 
-    private double pressureAt(TeamId pressingTeam, double x, double y) {
+    double pressureAt(TeamId pressingTeam, double x, double y) {
         double radius = config.pressing().radiusMeters();
         double engaged = config.pressing().engagedMeters();
         double total = 0;
@@ -137,6 +137,22 @@ final class Sim {
             double d = Pitch.meters(o.x, o.y, x, y);
             double closeness = Pitch.clamp((radius - d) / (radius - engaged), 0, 1);
             total += closeness * (0.5 + o.defending() / 200.0) * o.fitness();
+        }
+        return total;
+    }
+
+    /**
+     * Pressure on {@code b} from opponents no deeper than him (toward their own goal): on a cut-back the defence has
+     * been dragged back facing its goal, so only those level or in front can close him down (D-082).
+     */
+    double pressureFromFront(Body b) {
+        double radius = config.pressing().radiusMeters();
+        double engaged = config.pressing().engagedMeters();
+        double total = 0;
+        for (Body o : team(b.team.opponent())) {
+            if (o.keeper() || Pitch.rel(b.team, o.x) > b.relX() + 100) continue;
+            double d = Pitch.meters(o.x, o.y, b.x, b.y);
+            total += Pitch.clamp((radius - d) / (radius - engaged), 0, 1) * (0.5 + o.defending() / 200.0) * o.fitness();
         }
         return total;
     }
@@ -180,9 +196,14 @@ final class Sim {
     }
 
     private Body fastestTo(TeamId team, double x, double y) {
+        return fastestTo(team, x, y, List.of());
+    }
+
+    private Body fastestTo(TeamId team, double x, double y, List<Body> except) {
         Body best = null;
         double bestTime = Double.MAX_VALUE;
         for (Body b : team(team)) {
+            if (except.contains(b)) continue;
             double time = arrivalSeconds(b, x, y);
             if (time < bestTime) {
                 bestTime = time;
@@ -267,6 +288,7 @@ final class Sim {
             case THROUGH_BALL -> tm.throughBall();
             case CLEARANCE, CLEAR_TO_TOUCH -> tm.clearance();
             case CROSS -> tm.longPass();
+            case CUT_BACK -> tm.shortPass();
             case CARRY_ADVANCE -> tm.carryAdvance();
             case CARRY_RETAIN -> tm.carryRetain();
             case SHOT -> tm.shot();
@@ -324,6 +346,7 @@ final class Sim {
             case CARRY_ADVANCE, CARRY_RETAIN -> carry(h, o, roll);
             case CLEARANCE -> clearance(h, o, roll);
             case CLEAR_TO_TOUCH -> clearToTouch(h, o, roll);
+            case CROSS -> cross(h, o, roll);
             default -> pass(h, o, roll);
         };
     }
@@ -368,6 +391,8 @@ final class Sim {
             stats.passesCompleted[team]++;
             if (o.kind() == Option.Kind.THROUGH_BALL) collect(r, o.toX(), o.toY());
             else giveBall(r, r.x, r.y);
+            // A cut-back is met first time: no carry step for the retreating defence to close him down (D-082).
+            if (o.kind() == Option.Kind.CUT_BACK) return shoot(r, shotFrom(r, chanceQualityFor(r, r.relX(), r.relY(), pressureFromFront(r))), rng.next());
             return Restart.NONE;
         }
         e.put("completed", false);
@@ -397,6 +422,118 @@ final class Sim {
             looseBall(h.team, o.toX(), o.toY(), passId);
         }
         return Restart.NONE;
+    }
+
+    /**
+     * Open-play cross (D-082): inaccurate deliveries go to the defence. An accurate one is attacked by the target and
+     * the defender who gets there first (both run for collectSeconds, as at set pieces); the aerial duel is already
+     * folded into {@code o.success()} via {@code o.aerialWin()}. A won duel is a header from where he meets it, a lost
+     * one a second ball at the edge of the box.
+     */
+    private Restart cross(Body h, Option o, double roll) {
+        Body r = o.receiver();
+        int team = h.team.ordinal();
+        stats.passesAttempted[team]++;
+        SortedMap<String, Object> e = passEvidence(h, o);
+        e.put("receiverPressure", r3(o.receiverPressure()));
+        e.put("aerialDuel", true);
+        double accuracy = o.success() / o.aerialWin();
+        e.put("accuracy", r3(accuracy));
+        e.put("headerWinProbability", r3(o.aerialWin()));
+        boolean accurate = roll < accuracy;
+        Body d = closestDefender(h.team.opponent(), o.toX(), o.toY());
+        if (accurate) {
+            approach(r, o.toX(), o.toY());
+            approach(d, o.toX(), o.toY());
+        }
+        if (roll < o.success()) {
+            e.put("completed", true);
+            e.put("headerWon", true);
+            emit(EventType.PASS, h.team, h, r, point(h.x, h.y), point(r.x, r.y), null, e);
+            stats.passesCompleted[team]++;
+            giveBall(r, r.x, r.y);
+            setPieceHeader = true;
+            Restart next = shoot(r, shotFrom(r, headerQualityAt(r, r.x, r.y)), rng.next());
+            setPieceHeader = false;
+            return next;
+        }
+        e.put("completed", false);
+        if (accurate) e.put("headerWon", false);
+        String passId = emit(EventType.PASS, h.team, h, r, point(h.x, h.y), point(o.toX(), o.toY()), null, e);
+        if (accurate) {
+            looseBall(h.team.opponent(), Pitch.rel(h.team, 7600), o.toY(), passId, List.of(r, d));
+        } else {
+            Body winner = Positioning.nearest(team(h.team.opponent()), o.toX(), o.toY());
+            changePossession(EventType.INTERCEPTION, winner, winner.x, winner.y, passId);
+        }
+        return Restart.NONE;
+    }
+
+    /** A shot by {@code shooter} from where he stands with chance quality {@code q}. */
+    private Option shotFrom(Body shooter, double q) {
+        return new Option(Option.Kind.SHOT, null, Pitch.rel(shooter.team, Pitch.SIZE), Pitch.rel(shooter.team, 5000),
+                Models.distanceToGoalM(shooter.relX(), shooter.relY()), 1, 0, 0, q, q, 0);
+    }
+
+    /** Delivery accuracy of a cross of {@code lengthM} metres by {@code passer} under {@code pressure} (D-082). */
+    double crossAccuracy(Body passer, double lengthM, double pressure) {
+        EngineBalanceConfig.Crossing c = config.crossing();
+        return Models.sigmoid(c.accuracyBias() + c.skill() * Models.skill(passer.passing(), passer.fitness())
+                - c.pressure() * pressure - c.lengthPer10m() * lengthM / 10);
+    }
+
+    /**
+     * The teammate of {@code passer} (not the passer, not the keeper, onside at {@code offsideLimit}) who would arrive
+     * at (x, y) first; null if nobody can get there within twice collectSeconds of running.
+     */
+    Body firstTo(TeamId team, double x, double y, Body passer, double offsideLimit) {
+        Body best = null;
+        double bestSeconds = 2 * config.movement().collectSeconds();
+        for (Body b : team(team)) {
+            if (b == passer || b.keeper() || b.relX() > offsideLimit) continue;
+            double seconds = Pitch.meters(b.x, b.y, x, y) / b.topSpeed();
+            if (seconds < bestSeconds) {
+                bestSeconds = seconds;
+                best = b;
+            }
+        }
+        return best;
+    }
+
+    /** Metres {@code b} is still short of (x, y) after collectSeconds of running toward it. */
+    private double lateMeters(Body b, double x, double y) {
+        return Math.max(0, Pitch.meters(b.x, b.y, x, y) - b.topSpeed() * config.movement().collectSeconds());
+    }
+
+    /**
+     * Probability that {@code target} wins a cross at (x, y) in the air against the outfield defender who would get
+     * there first: heading gap plus who arrives later, as at set pieces (D-059, D-081, D-082).
+     */
+    double crossDuel(Body target, double x, double y) {
+        EngineBalanceConfig.SetPieces sp = config.setPieces();
+        Body d = closestDefender(target.team.opponent(), x, y);
+        double gap = lateMeters(target, x, y) - lateMeters(d, x, y);
+        return Models.sigmoid(config.crossing().duelBias() + sp.duelSkill()
+                * (target.heading() * target.fitness() - d.heading() * d.fitness()) / 20.0 - sp.arrivalGapPerMeter() * gap);
+    }
+
+    private Body closestDefender(TeamId team, double x, double y) {
+        return Positioning.nearest(team(team).stream().filter(b -> !b.keeper()).toList(), x, y);
+    }
+
+    /**
+     * Chance quality of a header by {@code b} from (x, y) (D-081, D-082). A header is met under an aerial challenge, so
+     * pressure and blockers are at least the set-piece box assumptions.
+     */
+    double headerQualityAt(Body b, double x, double y) {
+        EngineBalanceConfig.SetPieces sp = config.setPieces();
+        Body keeper = keeper(b.team.opponent());
+        double rx = Pitch.rel(b.team, x);
+        double ry = Pitch.rel(b.team, y);
+        double open = Models.chanceQuality(config.shooting(), rx, ry,
+                Math.max(sp.boxPressure(), pressureAt(b.team.opponent(), x, y)),
+                Math.max(sp.boxBlockers(), shotBlockers(b.team, rx, ry)), b.heading(), b.fitness(), keeper.gk().shotStopping());
+        return open <= 0 ? 0 : Models.sigmoid(Models.logit(open) - config.setPieces().headerPenalty());
     }
 
     private Restart clearance(Body h, Option o, double roll) {
@@ -546,11 +683,16 @@ final class Sim {
 
     /** Ball is free at (x, y): the side that arrives first (softened by chance) collects it. */
     private void looseBall(TeamId lastTouch, double x, double y, String causeId) {
+        looseBall(lastTouch, x, y, causeId, List.of());
+    }
+
+    /** As above, but {@code duellists} (who have just gone up for a header) cannot also run onto the second ball. */
+    private void looseBall(TeamId lastTouch, double x, double y, String causeId, List<Body> duellists) {
         boolean kept = rng.next() < contestWinProbability(lastTouch, x, y);
         if (kept) {
-            collect(fastestTo(lastTouch, x, y), x, y);
+            collect(fastestTo(lastTouch, x, y, duellists), x, y);
         } else {
-            changePossession(EventType.TURNOVER, fastestTo(lastTouch.opponent(), x, y), x, y, causeId);
+            changePossession(EventType.TURNOVER, fastestTo(lastTouch.opponent(), x, y, duellists), x, y, causeId);
         }
     }
 
@@ -775,7 +917,7 @@ final class Sim {
             giveBall(attacker, attacker.x, attacker.y);
             shootSetPiece(attacker, kind, true);
         } else {
-            looseBall(defending, Pitch.rel(attack, 7600), y, passId);
+            looseBall(defending, Pitch.rel(attack, 7600), y, passId, List.of(attacker, defender));
         }
     }
 

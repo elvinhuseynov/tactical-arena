@@ -35,7 +35,7 @@ export const TARGETED: Record<TargetedKind, string> = {
 
 const PASS_TYPE: Record<string, string> = {
   SHORT: 'short pass', PROGRESSIVE: 'forward pass', SWITCH: 'switch of play', LONG: 'long ball', THROUGH: 'through ball',
-  CLEARANCE: 'clearance', CROSS: 'cross', TOUCH: 'loose touch',
+  CLEARANCE: 'clearance', CROSS: 'cross', CUTBACK: 'cut-back', TOUCH: 'loose touch',
 };
 
 const RESTART: Record<string, string> = {
@@ -65,7 +65,8 @@ export function describeEvent(e: MatchEvent, players: PlayerLookup): string {
       return ev.carryType === 'ADVANCE' ? `${who(e.actorId)} carries the ball forward` : `${who(e.actorId)} shields the ball`;
     case 'SHOT': {
       const distance = typeof ev.distanceMeters === 'number' ? ` from ${Math.round(ev.distanceMeters)} m` : '';
-      return `${who(e.actorId)} shoots${distance}: ${SHOT_OUTCOME[String(ev.outcome)] ?? String(ev.outcome).toLowerCase()}`;
+      const verb = ev.header ? 'heads at goal' : 'shoots';
+      return `${who(e.actorId)} ${verb}${distance}: ${SHOT_OUTCOME[String(ev.outcome)] ?? String(ev.outcome).toLowerCase()}`;
     }
     case 'SAVE':
       return ev.held ? `${who(e.actorId)} holds the shot` : `${who(e.actorId)} parries it away`;
