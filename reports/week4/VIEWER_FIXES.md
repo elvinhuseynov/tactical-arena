@@ -22,7 +22,10 @@ The engine resolves an action instantly at the event's second: the ball jumps to
 | 2 | Red always drawn over Blue | Tokens were drawn in roster order | Off-ball players first, then the ball carrier, the ball and the possession ring | 3:38, 11:37 |
 | 9 | "Won back high up the pitch. Possession was lost close to the team's own goal." on every card | Key moments list only turnovers in the loser's defensive third, where both codes always fire together, and "the team" is ambiguous | One sentence from the real location: "Blue won the ball 23 m from Red's goal, inside Red's defensive third." | any *Ball won* card |
 
-## Not fixed: needs an owner decision (D-077)
+## Engine rules (D-077): done in balance-0.6.1
+Approved by the owner on 2026-10-28 and implemented; see [ITERATION_4_BALANCE_0.6.1.md](ITERATION_4_BALANCE_0.6.1.md). The original note follows.
+
+### Original note
 - Defenders stand on the ball during free-kick set-up, and attackers stay in the box at goal kicks. These are engine positioning rules: opponents 9.15 m away; outside the area at goal kicks.
 - Engine-side minimum distance between a presser and the carrier.
 

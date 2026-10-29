@@ -12,8 +12,8 @@ export default function MatchPage() {
           Match viewer
         </Text>
         <Text textStyle="body" color="ink.secondary" maxW="2xl">
-          Set up both sides, let the server simulate all 90 minutes, then watch it back round by round. Each plan
-          stays sealed until full time.
+          Watch a fully simulated match, or play one against a bot and change your orders before every nine-minute
+          round. Both plans stay sealed until full time.
         </Text>
       </Stack>
       <MatchLab />

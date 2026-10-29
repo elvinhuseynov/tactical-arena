@@ -28,12 +28,17 @@ public final class MatchRunner {
     }
 
     public static PlayedMatch play(MatchState start, PerTeam<Policy> policies, EngineBalanceConfig config) {
+        return play(start, policies, config, MatchState.ROUNDS);
+    }
+
+    /** Plays only the first {@code roundsToPlay} rounds (round-by-round play, D-078). */
+    public static PlayedMatch play(MatchState start, PerTeam<Policy> policies, EngineBalanceConfig config, int roundsToPlay) {
         MatchState state = start;
         List<RoundObservation> history = new ArrayList<>();
         List<RoundResult> rounds = new ArrayList<>();
         List<ManagerOrders> blue = new ArrayList<>();
         List<ManagerOrders> red = new ArrayList<>();
-        while (state.roundIndex() < MatchState.ROUNDS) {
+        while (state.roundIndex() < Math.min(roundsToPlay, MatchState.ROUNDS)) {
             PublicMatchView view = PublicProjection.of(state);
             Map<TeamId, ManagerOrders> orders = new EnumMap<>(TeamId.class);
             for (TeamId team : TeamId.values()) {

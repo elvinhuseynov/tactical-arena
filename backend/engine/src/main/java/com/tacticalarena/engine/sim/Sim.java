@@ -16,6 +16,7 @@ import com.tacticalarena.engine.model.PrivateAudit;
 import com.tacticalarena.engine.model.ReplayFrame;
 import com.tacticalarena.engine.model.RoundSummary;
 import com.tacticalarena.engine.model.TeamId;
+import com.tacticalarena.engine.pitch.FormationSlot;
 import com.tacticalarena.engine.pitch.Formations;
 import com.tacticalarena.engine.pitch.Pitch;
 import com.tacticalarena.engine.rng.Rng;
@@ -72,6 +73,17 @@ final class Sim {
     double restartSpotY;
     /** During a penalty only the taker walks; everyone else holds position. */
     boolean onlyTakerMoves;
+    /**
+     * Restart exclusion (D-077): opponents of {@code exclusionTeam} keep {@code exclusionMeters} from the waiting ball,
+     * or at a goal kick stay out of that team's penalty area, until the restart is played.
+     */
+    TeamId exclusionTeam;
+    boolean exclusionPenaltyArea;
+    double exclusionX;
+    double exclusionY;
+    double exclusionMeters;
+    /** The defender carrying out each team's man-marking order this round (D-077), by team ordinal. */
+    private final Body[] markers = new Body[2];
     private TeamId cornerTeam;
     private String setPieceKind;
     private boolean setPieceHeader;
@@ -201,6 +213,7 @@ final class Sim {
 
     private void step() {
         broadcast.phase(Phase.PLAY, null);
+        exclusionTeam = null;
         Body h = holder;
         TeamId stepTeam = possession;
         double stepBallX = ballX;
@@ -212,6 +225,7 @@ final class Sim {
         int firstEvent = events.size();
 
         Restart restart = resolve(h, o, roll);
+        Positioning.standOffCarrier(this);
         recordDecision(events.get(firstEvent).id(), h, options, probabilities, chosen, o.success(), roll);
         advance(duration(o.kind()), stepTeam, stepBallX);
         applyRestart(restart);
@@ -576,6 +590,56 @@ final class Sim {
         restartSpotY = ballY;
     }
 
+    /** The referee waits, two seconds at a time and at most {@code Restarts.maxWaitSeconds}, until nobody encroaches. */
+    private void waitForDistance() {
+        int waited = 0;
+        while (t < endSecond && waited < config.restarts().maxWaitSeconds() && encroached()) {
+            walk(2);
+            waited += 2;
+        }
+    }
+
+    private boolean encroached() {
+        if (exclusionTeam == null || exclusionPenaltyArea) return false;
+        for (Body b : team(exclusionTeam.opponent())) {
+            if (Pitch.meters(b.x, b.y, exclusionX, exclusionY) < exclusionMeters - 0.25) return true;
+        }
+        return false;
+    }
+
+    /** Opponents of {@code team} keep {@code meters} from the ball where it now waits (D-077). */
+    private void exclude(TeamId team, double meters) {
+        exclusionTeam = team;
+        exclusionPenaltyArea = false;
+        exclusionX = ballX;
+        exclusionY = ballY;
+        exclusionMeters = meters;
+    }
+
+    /**
+     * The defender who carries out {@code team}'s man-marking order on {@code target} this round: the outfielder
+     * whose formation slot sits nearest the target's (so a centre-back takes a striker), fixed for the round (D-077).
+     */
+    Body markerFor(TeamId team, Body target) {
+        Body cached = markers[team.ordinal()];
+        if (cached != null) return cached;
+        FormationSlot targetSlot = Formations.orient(
+                Formations.slots(orders.get(target.team).formation()).get(target.base.slot()), target.team);
+        Body best = null;
+        double bestD = Double.MAX_VALUE;
+        for (Body b : team(team)) {
+            if (b.keeper()) continue;
+            FormationSlot own = Formations.orient(Formations.slots(orders.get(team).formation()).get(b.base.slot()), team);
+            double d = Pitch.meters(own.x(), own.y(), targetSlot.x(), targetSlot.y());
+            if (d < bestD) {
+                bestD = d;
+                best = b;
+            }
+        }
+        markers[team.ordinal()] = best;
+        return best;
+    }
+
     /** Walks for at least {@code seconds}, then until the taker reaches the ball (or the round ends). */
     private void walkUntilTaken(int seconds) {
         walk(seconds);
@@ -606,6 +670,8 @@ final class Sim {
                 Body keeper = keeper(defending);
                 broadcast.phase(Phase.GOAL_KICK, defending);
                 giveBall(keeper, keeper.x, keeper.y);
+                exclusionTeam = defending;
+                exclusionPenaltyArea = true;
                 restartEvent("GOAL_KICK", keeper);
                 advance(tm.goalKick(), defending, ballX);
             }
@@ -615,11 +681,14 @@ final class Sim {
             }
             case THROW_IN -> {
                 broadcast.phase(Phase.THROW_IN, possession);
+                exclude(possession, config.restarts().throwInDistanceMeters());
                 walkUntilTaken(tm.throwIn());
+                waitForDistance();
                 restartEvent("THROW_IN", holder);
             }
             case OFFSIDE -> {
                 broadcast.phase(Phase.OFFSIDE, possession);
+                exclude(possession, config.restarts().freeKickDistanceMeters());
                 restartEvent("OFFSIDE_FREE_KICK", holder);
                 advance(tm.offsideRestart(), possession, ballX);
             }
@@ -651,8 +720,10 @@ final class Sim {
         Body taker = Positioning.nearest(team(attack).stream().filter(b -> !b.keeper()).toList(), flagX, flagY);
         placeRestartBall(taker, flagX, flagY);
         broadcast.phase(Phase.CORNER, attack);
+        exclude(attack, config.restarts().freeKickDistanceMeters());
         setPieceSetup = attack;
         walkUntilTaken(config.setPieces().cornerSeconds());
+        waitForDistance();
         setPieceSetup = null;
         restartEvent("CORNER", taker);
         delivery(attack, taker, "CORNER");
@@ -705,19 +776,24 @@ final class Sim {
         Body taker = holder;
         TeamId attack = taker.team;
         broadcast.phase(Phase.FREE_KICK, attack);
+        exclude(attack, config.restarts().freeKickDistanceMeters());
         boolean dangerous = taker.relX() >= sp.freeKickMinRelX() && Math.abs(taker.relY() - 5000) <= sp.freeKickMaxLateral();
         if (!dangerous) {
             walk(sp.freeKickSeconds());
+            waitForDistance();
             restartEvent("FREE_KICK", taker);
             return;
         }
         if (rng.next() < sp.directFreeKickShare()) {
-            pause(sp.freeKickSeconds());
+            // The wall forms 9.15 m away while the taker waits over the ball.
+            walk(sp.freeKickSeconds());
+            waitForDistance();
             restartEvent("FREE_KICK", taker);
             shootSetPiece(taker, "FREE_KICK", false);
         } else {
             setPieceSetup = attack;
             walk(sp.freeKickSeconds());
+            waitForDistance();
             setPieceSetup = null;
             restartEvent("FREE_KICK", taker);
             delivery(attack, taker, "FREE_KICK");
@@ -811,7 +887,10 @@ final class Sim {
         e.put("restart", restart);
         emit(EventType.RESTART, taker.team, taker, null, point(taker.x, taker.y), null, null, e);
         // Goal kicks and offside free kicks are announced before the wait; every other restart is taken right now.
-        if (!restart.equals("GOAL_KICK") && !restart.equals("OFFSIDE_FREE_KICK")) broadcast.phase(Phase.PLAY, null);
+        if (!restart.equals("GOAL_KICK") && !restart.equals("OFFSIDE_FREE_KICK")) {
+            broadcast.phase(Phase.PLAY, null);
+            exclusionTeam = null;
+        }
         // Keyframe at the moment each restart is taken, so set-up movement is visible (and checkable) in the replay.
         frame(lastEventId());
     }

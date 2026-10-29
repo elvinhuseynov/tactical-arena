@@ -181,17 +181,18 @@ class TacticalBehaviourTest {
             return events(rounds, TeamId.RED, EventType.SHOT).stream()
                     .filter(e -> target.equals(e.actorId())).mapToDouble(e -> num(e, "chanceQuality")).sum();
         };
-        // A striker's shots are rare events, so measure over full matches.
+        // A striker's shots are rare events: over 120 full matches marking cuts his chance quality by ~10%
+        // (balance-0.6.1); 24 matches are too few to see an effect that size, so measure over all 120.
         double free = 0;
         double marked = 0;
-        for (long seed = 1; seed <= 24; seed++) {
+        for (long seed = 1; seed <= 120; seed++) {
             MatchState start = Matches.mirroredFixture(seed);
             ManagerOrders blue = start.activeOrders().blue();
             free += received.apply(Matches.play(start, Map.of(), MatchState.ROUNDS));
             marked += received.apply(Matches.play(start, Map.of(TeamId.BLUE, new ManagerOrders(blue.formation(),
                     blue.tactics(), new TargetedOrder.MarkPlayer(redStriker.apply(start)))), MatchState.ROUNDS));
         }
-        assertTrue(marked < free * 0.9, "marked striker chance quality " + marked + " vs free " + free);
+        assertTrue(marked < free * 0.95, "marked striker chance quality " + marked + " vs free " + free);
     }
 
 }

@@ -66,6 +66,36 @@ class MatchControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    private static String playBody(int rounds) {
+        String order = """
+                {"formation": "4-3-3", "tactics": {"buildUp": "MIXED", "defensivePosture": "MID", "attackFocus": "BALANCED",
+                 "defensiveWidth": "BALANCED", "afterRegain": "SECURE"}, "targeted": {"kind": "NONE", "playerId": null}}""";
+        return "{\"setup\": " + SETUP + ", \"orders\": [" + String.join(",", java.util.Collections.nCopies(rounds, order)) + "]}";
+    }
+
+    @Test
+    void playReturnsOnlyTheLatestRoundWithPublicShapes() throws Exception {
+        String body = mvc.perform(post("/api/matches/play").contentType(MediaType.APPLICATION_JSON).content(playBody(3)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roundIndex").value(2))
+                .andExpect(jsonPath("$.round.summary.fromSecond").value(1080))
+                .andExpect(jsonPath("$.round.broadcast.playerIds.length()").value(22))
+                .andReturn().getResponse().getContentAsString();
+        for (String key : PRIVATE_KEYS) assertThat(body).doesNotContain("\"" + key + "\"");
+    }
+
+    @Test
+    void playRevealOnlyAtFullTimeAndOnlyAgainstABot() throws Exception {
+        mvc.perform(post("/api/matches/play/reveal").contentType(MediaType.APPLICATION_JSON).content(playBody(9)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/matches/play/reveal").contentType(MediaType.APPLICATION_JSON).content(playBody(10)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plans.red.length()").value(10));
+        String bothHuman = playBody(1).replace("\"controller\": \"COUNTER\"", "\"controller\": \"MANUAL\"");
+        mvc.perform(post("/api/matches/play").contentType(MediaType.APPLICATION_JSON).content(bothHuman))
+                .andExpect(status().isBadRequest());
+    }
+
     private static int scoreIn(String replay, String team) {
         int after = replay.lastIndexOf("\"after\"");
         int score = replay.indexOf("\"score\"", after);

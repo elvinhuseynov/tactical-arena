@@ -1,12 +1,12 @@
 'use client';
 
 import { Box, Stack, Text } from '@chakra-ui/react';
-import type { MatchReplay, MatchSetup, PublicMatchView, SideSetup } from '@tactical-arena/contracts';
-import { useEffect, useState } from 'react';
+import type { MatchReplay, MatchSetup, PublicMatchView, RoundOrders, SideSetup } from '@tactical-arena/contracts';
+import { useCallback, useEffect, useState } from 'react';
 import { MatchViewer } from '@/components/match/MatchViewer';
-import { SetupPanel } from '@/components/match/SetupPanel';
+import { SetupPanel, type MatchMode } from '@/components/match/SetupPanel';
 import { Pitch } from '@/components/pitch/Pitch';
-import { parsePublicMatchView, simulateMatch } from '@/lib/api';
+import { parsePublicMatchView, playReveal, playRound, revealMatch, simulateMatch } from '@/lib/api';
 
 const DEFAULT_TACTICS: SideSetup['tactics'] = {
   buildUp: 'MIXED', defensivePosture: 'MID', attackFocus: 'BALANCED', defensiveWidth: 'BALANCED', afterRegain: 'SECURE',
@@ -29,11 +29,25 @@ function withValidTargets(prev: MatchSetup, next: MatchSetup): MatchSetup {
   };
 }
 
-/** Match setup, then the replay of the simulated match. */
+/** Play mode: you are Blue, Red is a bot. */
+function forPlay(setup: MatchSetup): MatchSetup {
+  return {
+    ...setup,
+    blue: { ...setup.blue, controller: 'MANUAL' },
+    red: setup.red.controller === 'MANUAL' ? { ...setup.red, controller: 'COUNTER' } : setup.red,
+  };
+}
+
+type Match =
+  | { mode: 'watch'; setup: MatchSetup; replay: MatchReplay }
+  | { mode: 'play'; setup: MatchSetup; replay: MatchReplay; orders: RoundOrders[] };
+
+/** Match setup, then the replay of the simulated match, or round-by-round play against a bot. */
 export function MatchLab() {
   const [setup, setSetup] = useState<MatchSetup>(DEFAULT_SETUP);
+  const [mode, setMode] = useState<MatchMode>('watch');
   const [lineup, setLineup] = useState<PublicMatchView | null>(null);
-  const [match, setMatch] = useState<{ replay: MatchReplay; setup: MatchSetup } | null>(null);
+  const [match, setMatch] = useState<Match | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,8 +73,17 @@ export function MatchLab() {
     setPending(true);
     setError(null);
     try {
-      const snapshot = setup;
-      setMatch({ replay: await simulateMatch(snapshot), setup: snapshot });
+      const snapshot = mode === 'play' ? forPlay(setup) : setup;
+      if (mode === 'watch') {
+        setMatch({ mode, setup: snapshot, replay: await simulateMatch(snapshot) });
+      } else {
+        const first: RoundOrders = { formation: snapshot.blue.formation, tactics: snapshot.blue.tactics, targeted: snapshot.blue.targeted };
+        const r = await playRound({ setup: snapshot, orders: [first] });
+        const replay: MatchReplay = {
+          engineVersion: r.engineVersion, balanceVersion: r.balanceVersion, seed: r.seed, kickoff: r.kickoff, rounds: [r.round],
+        };
+        setMatch({ mode, setup: snapshot, replay, orders: [first] });
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Simulation failed');
     } finally {
@@ -68,14 +91,59 @@ export function MatchLab() {
     }
   }
 
+  /** Plays the next round with these orders; true when it arrived. */
+  async function nextRound(orders: RoundOrders): Promise<boolean> {
+    if (match?.mode !== 'play') return false;
+    setPending(true);
+    setError(null);
+    try {
+      const all = [...match.orders, orders];
+      const r = await playRound({ setup: match.setup, orders: all });
+      setMatch({ ...match, orders: all, replay: { ...match.replay, rounds: [...match.replay.rounds, r.round] } });
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The round could not be played');
+      return false;
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const reveal = useCallback(
+    () => (match?.mode === 'play' ? playReveal({ setup: match.setup, orders: match.orders }) : revealMatch(match!.setup)),
+    [match],
+  );
+
   if (match) {
-    return <MatchViewer key={JSON.stringify(match.setup)} replay={match.replay} setup={match.setup} onNewMatch={() => setMatch(null)} />;
+    return (
+      <MatchViewer
+        key={`${match.mode}:${JSON.stringify(match.setup)}`}
+        replay={match.replay}
+        reveal={reveal}
+        play={
+          match.mode === 'play'
+            ? {
+                orders: match.orders,
+                opponents: match.replay.kickoff.players.filter((p) => p.teamId === 'RED'),
+                pending,
+                error,
+                submit: nextRound,
+              }
+            : undefined
+        }
+        onNewMatch={() => {
+          setMatch(null);
+          setError(null);
+        }}
+      />
+    );
   }
 
   return (
     <Stack gap="6">
       <SetupPanel
-        setup={setup}
+        setup={mode === 'play' ? forPlay(setup) : setup}
+        mode={mode}
         lineup={lineup?.players ?? []}
         pending={pending}
         error={error}
@@ -83,6 +151,7 @@ export function MatchLab() {
           setError(null);
           setSetup((prev) => withValidTargets(prev, next));
         }}
+        onModeChange={setMode}
         onKickOff={kickOff}
       />
       {lineup && (

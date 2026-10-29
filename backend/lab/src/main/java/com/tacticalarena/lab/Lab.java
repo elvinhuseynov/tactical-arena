@@ -35,7 +35,7 @@ import java.util.function.UnaryOperator;
  * </pre>
  */
 public final class Lab {
-    static final List<String> SUITES = List.of("side-bias", "squads", "formations", "policies", "policies-holdout", "sweep", "matrix", "matrix-focus", "realism");
+    static final List<String> SUITES = List.of("side-bias", "squads", "formations", "policies", "policies-holdout", "sweep", "matrix", "matrix-focus", "realism", "marking", "scales");
     static final long HOLDOUT_SEED = 1_000_001;
 
     private Lab() {
@@ -65,6 +65,7 @@ public final class Lab {
             if (suite.equals("sweep")) runSweep(out.resolve(suite), header, pairs, seed, config);
             else if (suite.equals("matrix")) PayoffMatrix.run(out.resolve(suite), suite, PayoffMatrix.plans(), header, pairs, seed, config);
             else if (suite.equals("realism")) Realism.run(out.resolve(suite), header, pairs, seed, config);
+            else if (suite.equals("scales")) Scales.run(out.resolve(suite), header, pairs, seed, config);
             else if (suite.equals("matrix-focus")) PayoffMatrix.run(out.resolve(suite), suite, PayoffMatrix.focusPlans(), header, pairs, seed, config);
             else runSuite(suite, matchups(suite), out.resolve(suite), header, pairs, seed, config);
             System.out.printf(Locale.ROOT, "%-17s done in %.1fs -> %s%n", suite, (System.nanoTime() - start) / 1e9, out.resolve(suite));
@@ -107,9 +108,35 @@ public final class Lab {
                     }
                 }
             }
+            case "marking" -> {
+                // D-077: man-marking each opposing striker, next to the same matchup without marking, so the cost of
+                // the order itself is the difference. Strikers by slot: 4-3-3 #10, 4-4-2 #10 and #11, 4-2-3-1 #11.
+                Map<FormationId, List<Integer>> strikers = new java.util.LinkedHashMap<>();
+                strikers.put(FormationId.F_4_3_3, List.of(10));
+                strikers.put(FormationId.F_4_4_2, List.of(10, 11));
+                strikers.put(FormationId.F_4_2_3_1, List.of(11));
+                for (String opponent : List.of("PASSIVE", "COUNTER")) {
+                    for (Map.Entry<FormationId, List<Integer>> e : strikers.entrySet()) {
+                        list.add(Matchup.adjusted("PASSIVE", b, f433, opponent, b, e.getKey(), "NONE", (o, side) -> o));
+                        for (int n : e.getValue()) list.add(Matchup.adjusted("PASSIVE", b, f433, opponent, b, e.getKey(),
+                                "MARK_" + n, mark(Archetype.BALANCED, n)));
+                    }
+                }
+                // The owner's 2026-10-28 match: SHORT/HIGH/CENTRE in 4-2-3-1 marking a 4-4-2 striker, vs the COUNTER bot.
+                String plan = "STATIC:SHORT,HIGH,CENTER,BALANCED,SECURE";
+                list.add(Matchup.adjusted(plan, Archetype.POSSESSION, FormationId.F_4_2_3_1, "COUNTER", Archetype.COUNTER,
+                        FormationId.F_4_4_2, "NONE", (o, side) -> o));
+                list.add(Matchup.adjusted(plan, Archetype.POSSESSION, FormationId.F_4_2_3_1, "COUNTER", Archetype.COUNTER,
+                        FormationId.F_4_4_2, "MARK_10", mark(Archetype.COUNTER, 10)));
+            }
             default -> throw new IllegalArgumentException("Unknown suite " + suite + "; expected " + SUITES);
         }
         return list;
+    }
+
+    private static BiFunction<ManagerOrders, TeamId, ManagerOrders> mark(Archetype opponentSquad, int slotNumber) {
+        return (o, side) -> new ManagerOrders(o.formation(), o.tactics(),
+                new TargetedOrder.MarkPlayer(side.opponent() + "-" + opponentSquad + "-" + slotNumber));
     }
 
     private static void runSuite(String suite, List<Matchup> matchups, Path dir, String header, int pairs, long seed,
@@ -134,7 +161,7 @@ public final class Lab {
 
     // ------------------------------------------------------------------ TA-019 control sweep
 
-    private record Variant(String control, String value, BiFunction<ManagerOrders, TeamId, ManagerOrders> adjust) {
+    record Variant(String control, String value, BiFunction<ManagerOrders, TeamId, ManagerOrders> adjust) {
     }
 
     private static Variant tactic(String control, String value, UnaryOperator<TeamTactics> change) {

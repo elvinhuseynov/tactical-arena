@@ -51,6 +51,47 @@ final class Positioning {
             taker.targetX = sim.restartSpotX;
             taker.targetY = sim.restartSpotY;
         }
+        enforceRestartExclusion(sim);
+    }
+
+    /**
+     * Laws at restarts (D-077): while a free kick, corner or throw-in waits, the opponents' targets are pushed out to
+     * the required distance from the ball; while a goal kick waits, out of the kicking side's penalty area.
+     */
+    private static void enforceRestartExclusion(Sim sim) {
+        TeamId kicking = sim.exclusionTeam;
+        if (kicking == null) return;
+        for (Body b : sim.team(kicking.opponent())) {
+            if (sim.exclusionPenaltyArea) {
+                double edge = Pitch.unitsX(16.5) + sim.config.restarts().penaltyAreaMarginUnits();
+                boolean inside = Pitch.rel(kicking, b.targetX) < edge
+                        && Math.abs(Pitch.rel(kicking, b.targetY) - 5000) <= 20.16 / Pitch.WIDTH_M * Pitch.SIZE;
+                if (inside) b.targetX = Pitch.rel(kicking, edge);
+                continue;
+            }
+            double r = sim.exclusionMeters;
+            double dxm = (b.targetX - sim.exclusionX) * Pitch.LENGTH_M / Pitch.SIZE;
+            double dym = (b.targetY - sim.exclusionY) * Pitch.WIDTH_M / Pitch.SIZE;
+            double d = Math.hypot(dxm, dym);
+            if (d >= r) continue;
+            // Someone already inside the circle backs off from where he stands instead of walking through the ball.
+            double hx = (b.x - sim.exclusionX) * Pitch.LENGTH_M / Pitch.SIZE;
+            double hy = (b.y - sim.exclusionY) * Pitch.WIDTH_M / Pitch.SIZE;
+            double here = Math.hypot(hx, hy);
+            if (here < r && here > 1e-6) {
+                dxm = hx;
+                dym = hy;
+                d = here;
+            }
+            if (d < 1e-6) {
+                // Standing on the ball: step back toward the own goal.
+                dxm = Pitch.rel(b.team, 0) < Pitch.SIZE / 2.0 ? -1 : 1;
+                dym = 0;
+                d = 1;
+            }
+            b.targetX = Pitch.clamp(sim.exclusionX + dxm / d * r * Pitch.SIZE / Pitch.LENGTH_M, 0, Pitch.SIZE);
+            b.targetY = Pitch.clamp(sim.exclusionY + dym / d * r * Pitch.SIZE / Pitch.WIDTH_M, 0, Pitch.SIZE);
+        }
     }
 
     /** Kickoff shape: formation anchors kept in the own half (kicking side may stand closer to the centre). */
@@ -252,16 +293,32 @@ final class Positioning {
         };
         if (ownThird) pressers = Math.max(pressers, p.ownThirdPressers());
         List<Body> outfield = new ArrayList<>(sim.team(team).stream().filter(b -> !b.keeper()).toList());
+        double markGap = Pitch.unitsX(p.markGapMeters());
+        Body marked = null;
         if (targeted instanceof TargetedOrder.MarkPlayer mark) {
+            // One fixed defender follows his man only in the own half and within a leash of his zone (D-077), so the
+            // order cannot drag a centre-back across the pitch and break the line.
             Body target = sim.body(mark.targetOpponentPlayerId());
-            Body marker = nearest(outfield, target.x, target.y);
-            outfield.remove(marker);
-            goalSideOf(team, marker, target);
+            Body marker = sim.markerFor(team, target);
+            boolean inOwnHalf = Pitch.rel(team, target.x) < Pitch.SIZE / 2.0;
+            boolean onLeash = Pitch.meters(target.x, target.y, marker.targetX, marker.targetY) <= p.markLeashMeters();
+            if (target != sim.holder && inOwnHalf && onLeash) {
+                outfield.remove(marker);
+                goalSideOf(team, marker, target, markGap);
+                // He never drops behind the rest of his back line: following a striker into an offside position
+                // would hold everyone onside and pull the line deep.
+                double line = Double.MAX_VALUE;
+                for (Body d : outfield) {
+                    if (d.position().isDefender()) line = Math.min(line, Pitch.rel(team, d.targetX));
+                }
+                if (line != Double.MAX_VALUE && Pitch.rel(team, marker.targetX) < line) marker.targetX = Pitch.rel(team, line);
+                marked = target;
+            }
         }
         for (int i = 0; i < pressers && !outfield.isEmpty(); i++) {
             Body presser = nearest(outfield, sim.ballX, sim.ballY);
             outfield.remove(presser);
-            presser.targetX = Pitch.clamp(Pitch.rel(team, Pitch.rel(team, sim.ballX) - 150), MIN, MAX);
+            presser.targetX = Pitch.clamp(Pitch.rel(team, Pitch.rel(team, sim.ballX) - Pitch.unitsX(p.standOffMeters())), MIN, MAX);
             presser.targetY = sim.ballY;
             presser.sprinting = true;
         }
@@ -269,8 +326,9 @@ final class Positioning {
         // attacker in their zone, so a denser block covers more receivers.
         double radius = ownThird ? p.ownThirdMarkingMeters() : p.zonalMarkMeters();
         double pull = ownThird ? 1.0 : p.zonalMarkPull();
+        Body markedMan = marked;
         List<Body> attackers = new ArrayList<>(sim.team(team.opponent()).stream()
-                .filter(a -> !a.keeper() && a != sim.holder).toList());
+                .filter(a -> !a.keeper() && a != sim.holder && a != markedMan).toList());
         for (Body d : outfield) {
             // Outside the own third the back line holds its line: only attackers in front of a zone are engaged.
             Body a = nearest(attackers.stream().filter(x -> ownThird
@@ -282,7 +340,7 @@ final class Positioning {
             attackers.remove(a);
             double zoneX = d.targetX;
             double zoneY = d.targetY;
-            goalSideOf(team, d, a);
+            goalSideOf(team, d, a, markGap);
             d.targetX = zoneX + (d.targetX - zoneX) * pull;
             d.targetY = zoneY + (d.targetY - zoneY) * pull;
             d.sprinting = ownThird;
@@ -299,8 +357,8 @@ final class Positioning {
         d.targetY += (level.y - d.targetY) * p.lineTrackPull();
     }
 
-    private static void goalSideOf(TeamId team, Body defender, Body attacker) {
-        defender.targetX = Pitch.clamp(Pitch.rel(team, Pitch.rel(team, attacker.x) - 200), MIN, MAX);
+    private static void goalSideOf(TeamId team, Body defender, Body attacker, double gapUnits) {
+        defender.targetX = Pitch.clamp(Pitch.rel(team, Pitch.rel(team, attacker.x) - gapUnits), MIN, MAX);
         defender.targetY = attacker.y;
         defender.sprinting = true;
     }
@@ -316,6 +374,32 @@ final class Positioning {
             }
         }
         return best;
+    }
+
+    /**
+     * Nobody stands on the ball carrier (D-077): right after an action resolves, an opponent closer than
+     * {@code minCarrierGapMeters} (typically the tackler who just lost the ball, or a defender the carrier ran onto)
+     * steps out to that distance, at most one metre. Pressers' targets already stand off by {@code standOffMeters}.
+     */
+    static void standOffCarrier(Sim sim) {
+        Body h = sim.holder;
+        if (h == null) return;
+        for (Body b : sim.team(h.team.opponent())) keepOff(b, h, sim.config.movement().minCarrierGapMeters());
+    }
+
+    /** Moves {@code b} radially out to {@code gap} metres from the carrier if he is closer (moves at most that far). */
+    private static void keepOff(Body b, Body carrier, double gap) {
+        double ax = (b.x - carrier.x) * Pitch.LENGTH_M / Pitch.SIZE;
+        double ay = (b.y - carrier.y) * Pitch.WIDTH_M / Pitch.SIZE;
+        double d = Math.hypot(ax, ay);
+        if (d >= gap) return;
+        if (d < 1e-6) {
+            ax = Pitch.rel(b.team, 0) < Pitch.SIZE / 2.0 ? -1 : 1;
+            ay = 0;
+            d = 1;
+        }
+        b.x = Pitch.clamp(carrier.x + ax / d * gap * Pitch.SIZE / Pitch.LENGTH_M, 0, Pitch.SIZE);
+        b.y = Pitch.clamp(carrier.y + ay / d * gap * Pitch.SIZE / Pitch.WIDTH_M, 0, Pitch.SIZE);
     }
 
     /**
@@ -338,7 +422,10 @@ final class Positioning {
                 double f = distance <= reach || distance == 0 ? 1 : reach / distance;
                 b.x += (b.targetX - b.x) * f;
                 b.y += (b.targetY - b.y) * f;
-                meters = Math.min(distance, reach);
+                meters = f * distance;
+                if (sim.exclusionTeam == null && sim.restartTaker == null && sim.holder != null && b.team != sim.holder.team) {
+                    keepOff(b, sim.holder, m.minCarrierGapMeters());
+                }
                 b.motionDelay = seconds - moving;
                 b.motionSpeed = b.topSpeed() * (b.sprinting ? 1.0 : m.movementEfficiency());
             } else {

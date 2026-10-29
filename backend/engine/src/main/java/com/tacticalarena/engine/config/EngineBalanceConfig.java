@@ -23,7 +23,8 @@ public record EngineBalanceConfig(
         Timing timing,
         KeeperProxies keeperProxies,
         Outlets outlets,
-        SetPieces setPieces) {
+        SetPieces setPieces,
+        Restarts restarts) {
 
     /**
      * @param postureShift      team-frame x shift of the outfield block for LOW / HIGH posture (MID = 0)
@@ -62,6 +63,8 @@ public record EngineBalanceConfig(
      * @param edgeArrivalRelX    ... and the second-nearest CM/AM arrives centrally at this depth (edge of the box)
      * @param markedDriftMeters  a striker with an opponent this close drifts {@code markedDriftUnits} sideways, away
      *                           from him, dragging the marker and opening the centre for runners (D-070)
+     * @param minCarrierGapMeters right after an action, an opponent closer than this to the ball carrier steps out to
+     *                           it (D-077)
      */
     public record Movement(int postureShiftLow, int postureShiftHigh, double ballFollowX, double ballSideShiftY,
                            double widthNarrow, double widthBalanced, double widthWide, int focusShiftY,
@@ -74,7 +77,8 @@ public record EngineBalanceConfig(
                            int counterCommitUnits, int restDefenceMaxX, int restMidfieldMaxX, int outletMinX,
                            int lateRunMaxX, double forwardFollowLow, double forwardFollowMid, double forwardFollowHigh,
                            int holdLineDepth, int holdLineBallGap, double collectSeconds, int farPostRelX,
-                           int farPostOffsetY, int edgeArrivalRelX, double markedDriftMeters, int markedDriftUnits) {
+                           int farPostOffsetY, int edgeArrivalRelX, double markedDriftMeters, int markedDriftUnits,
+                           double minCarrierGapMeters) {
     }
 
     /**
@@ -83,12 +87,16 @@ public record EngineBalanceConfig(
      * outfielders mark goal-side of any attacker within {@code ownThirdMarkingMeters}. Elsewhere, free defenders shift
      * {@code zonalMarkPull} of the way toward goal-side of the nearest attacker within {@code zonalMarkMeters}; free
      * centre-backs track a level attacker within {@code lineTrackMeters} sideways ({@code lineTrackPull}) while
-     * holding their line (D-066).
+     * holding their line (D-066). Pressers aim {@code standOffMeters} goal-side of the ball and markers
+     * {@code markGapMeters} goal-side of their man. A man-marking order is carried out by one fixed defender, and only
+     * while his man is in the defending half within {@code markLeashMeters} of that defender's zone; otherwise he
+     * holds his zone and the line stays intact (D-077).
      */
     public record Pressing(int lowOwnHalf, int lowOppHalf, int midOwnHalf, int midOppHalf, int highOwnHalf,
                            int highOppHalf, double radiusMeters, int ownThirdDepth, int ownThirdPressers,
                            double ownThirdMarkingMeters, double zonalMarkMeters, double zonalMarkPull,
-                           double lineTrackMeters, double lineTrackPull) {
+                           double lineTrackMeters, double lineTrackPull, double standOffMeters, double markGapMeters,
+                           double markLeashMeters) {
     }
 
     /**
@@ -186,11 +194,21 @@ public record EngineBalanceConfig(
                             double penaltyBias, int penaltySeconds, double boxFoulFactor, double arrivalGapPerMeter) {
     }
 
+    /**
+     * Laws of the game at restarts (D-077): opponents keep {@code freeKickDistanceMeters} from the ball at free kicks
+     * and corners and {@code throwInDistanceMeters} at throw-ins; at a goal kick they wait outside the penalty area
+     * (plus {@code penaltyAreaMarginUnits}) until it is taken. The referee waits up to {@code maxWaitSeconds} beyond the
+     * set-up time for players still walking out of the zone.
+     */
+    public record Restarts(double freeKickDistanceMeters, double throwInDistanceMeters, int penaltyAreaMarginUnits,
+                           int maxWaitSeconds) {
+    }
+
     public static EngineBalanceConfig defaults() {
         return new EngineBalanceConfig(
-                "balance-0.6.0-unvalidated",
-                new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.34, 0.8, 0.95, 2.0, 2400, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0, 2050, 500, 2.0, 9200, 1200, 7900, 3.5, 2000),
-                new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6, 12.0, 0.7),
+                "balance-0.6.1-unvalidated",
+                new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.34, 0.8, 0.95, 2.0, 2400, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0, 2050, 500, 2.0, 9200, 1200, 7900, 3.5, 2000, 1.0),
+                new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6, 12.0, 0.7, 1.5, 2.1, 25.0),
                 new Choice(0.55, 0.5, 1.6, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.23, 0.8, -1.65, 8.0, 0.35, -1.0, 3.0, 3500),
                 new Passing(50, 4.1, 0.6, 0.6, 0.5, 0.9, 4.0, 0.3, 10.5, 30, 800, 4000, 0.6, 1500, 0.08, 7.0, 0.8, 2200, 0.15, 3.5, 0.4),
                 new Carrying(900, -400, 0.6, 0.5, 0.4, 1.1),
@@ -200,7 +218,8 @@ public record EngineBalanceConfig(
                 new Timing(3, 4, 5, 5, 5, 4, 4, 3, 3, 60, 25, 7, 15, 12),
                 new KeeperProxies(50, 20, 70),
                 new Outlets(60, 0.4, 2.0, 0.5, -0.3, 400),
-                new SetPieces(0.6, 0.5, 25, -1.0, 0.4, 0.8, 1.5, 2, 0.2, 15, 7300, 2500, 0.5, 1.5, 1.0, 40, 0.25, 0.3));
+                new SetPieces(0.6, 0.5, 25, -1.0, 0.4, 0.8, 1.5, 2, 0.2, 15, 7300, 2500, 0.5, 1.5, 1.0, 40, 0.25, 0.3),
+                new Restarts(9.15, 2.0, 100, 10));
     }
 
     /** SHA-256 over the canonical record rendering; attached to every round audit (spec §1.8). */

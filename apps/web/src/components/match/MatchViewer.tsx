@@ -1,14 +1,14 @@
 'use client';
 
 import { Box, Button, Grid, HStack, SegmentGroup, Stack, Tabs, Text, chakra } from '@chakra-ui/react';
-import type { MatchReplay, MatchSetup, TacticalReveal } from '@tactical-arena/contracts';
+import type { MatchReplay, PublicPlayer, RoundOrders, TacticalReveal } from '@tactical-arena/contracts';
 import { memo, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { KeyMoments } from '@/components/match/KeyMoments';
+import { OrdersPanel } from '@/components/match/OrdersPanel';
 import { MatchPitch } from '@/components/match/MatchPitch';
 import { RevealPanel } from '@/components/match/RevealPanel';
 import { StatsTable } from '@/components/match/StatsTable';
 import { shirtNumbers } from '@/components/pitch/Pitch';
-import { revealMatch } from '@/lib/api';
 import { CAPTION_SECONDS, liveCaption, phaseLabel, TEAM_NAME, type PlayerLookup } from '@/lib/matchText';
 import {
   buildTimeline, clock, flightsAt, frameIndexAt, latestCue, roundIndexAt, sampleAt, scoreAt, sumStats,
@@ -69,11 +69,26 @@ function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** Round-by-round play (D-078): your orders so far, and how to play the next round. */
+export type PlayControls = {
+  orders: RoundOrders[];
+  opponents: PublicPlayer[];
+  pending: boolean;
+  error: string | null;
+  submit: (orders: RoundOrders) => Promise<boolean>;
+};
+
 /**
- * Plays a simulated match back on a clock. Everything shown before full time comes from the public replay;
- * both tactical plans are requested only once the clock reaches full time.
+ * Plays a match back on a clock. Everything shown before full time comes from the public replay; both tactical
+ * plans are requested only once the clock reaches full time. In play mode the replay holds the rounds played so
+ * far and pauses after each one for your next orders.
  */
-export function MatchViewer({ replay, setup, onNewMatch }: { replay: MatchReplay; setup: MatchSetup; onNewMatch: () => void }) {
+export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
+  replay: MatchReplay;
+  reveal: () => Promise<TacticalReveal>;
+  play?: PlayControls;
+  onNewMatch: () => void;
+}) {
   const timeline = useMemo(() => buildTimeline(replay), [replay]);
   const players = replay.kickoff.players;
   const numbers = useMemo(() => shirtNumbers(players), [players]);
@@ -95,6 +110,9 @@ export function MatchViewer({ replay, setup, onNewMatch }: { replay: MatchReplay
   const end = timeline.end;
   const atEnd = t >= end;
   const running = playing && !atEnd;
+  const complete = replay.rounds.length === 10;
+  const awaitingOrders = play !== undefined && atEnd && !complete;
+  const fullTime = atEnd && complete;
 
   useEffect(() => {
     if (!running) return;
@@ -111,15 +129,19 @@ export function MatchViewer({ replay, setup, onNewMatch }: { replay: MatchReplay
   }, [running, speed, end]);
 
   useEffect(() => {
-    if (!atEnd || reveal) return;
+    if (!fullTime || reveal) return;
     let cancelled = false;
-    revealMatch(setup)
+    fetchReveal()
       .then((r) => !cancelled && setReveal(r))
       .catch((e: unknown) => !cancelled && setRevealError(e instanceof Error ? e.message : 'Reveal failed'));
     return () => {
       cancelled = true;
     };
-  }, [atEnd, reveal, setup]);
+  }, [fullTime, reveal, fetchReveal]);
+
+  async function lockOrders(orders: RoundOrders) {
+    if (await play?.submit(orders)) setPlaying(true);
+  }
 
   const sample = sampleAt(timeline, t);
   const flights = flightsAt(timeline.flights, t);
@@ -134,7 +156,7 @@ export function MatchViewer({ replay, setup, onNewMatch }: { replay: MatchReplay
   const stats = useMemo(() => sumStats(replay.rounds.slice(0, completed).map((r) => r.summary)), [replay, completed]);
   const visibleKeyCount = keyEvents.filter((k) => (cueTime.get(k.eventId) ?? k.second) <= t).length;
   const visibleKeyEvents = useMemo(() => keyEvents.slice(0, visibleKeyCount), [keyEvents, visibleKeyCount]);
-  const phase = atEnd ? 'Full time' : t < HALF_TIME ? 'First half' : 'Second half';
+  const phase = fullTime ? 'Full time' : t < HALF_TIME ? 'First half' : t === HALF_TIME && awaitingOrders ? 'Half time' : 'Second half';
 
   const seek = (second: number) => setT(Math.max(0, Math.min(end, second)));
 
@@ -194,6 +216,18 @@ export function MatchViewer({ replay, setup, onNewMatch }: { replay: MatchReplay
           <Text textStyle="caption" color="ink.secondary" minH="5" truncate aria-live="off">
             {fresh && cue ? `${clock(cue.at)}  ${caption}` : caption}
           </Text>
+
+          {awaitingOrders && play && (
+            <OrdersPanel
+              key={replay.rounds.length}
+              nextRound={replay.rounds.length}
+              lastOrders={play.orders[play.orders.length - 1]}
+              opponents={play.opponents}
+              pending={play.pending}
+              error={play.error}
+              onLock={lockOrders}
+            />
+          )}
 
           <Card gap="3">
             <HStack gap="3">
@@ -264,7 +298,7 @@ export function MatchViewer({ replay, setup, onNewMatch }: { replay: MatchReplay
               <HStack gap="2">
                 {!atEnd && (
                   <Button size="xs" variant="outline" rounded="full" className="pressable" onClick={() => seek(end)}>
-                    Skip to full time
+                    {complete ? 'Skip to full time' : 'Skip to end of round'}
                   </Button>
                 )}
                 <Button
@@ -309,13 +343,13 @@ export function MatchViewer({ replay, setup, onNewMatch }: { replay: MatchReplay
         <Stack gap="1">
           <Text textStyle="title">Tactical reveal</Text>
           <Text textStyle="caption" color="ink.secondary">
-            {atEnd
+            {fullTime
               ? 'Both managers’ orders for every round. Changes from the previous round are highlighted.'
-              : 'Both plans stay sealed until full time. Watch the replay through, or skip to the end.'}
+              : 'Both plans stay sealed until full time.'}
           </Text>
         </Stack>
-        {atEnd && reveal && <RevealPanel reveal={reveal} players={lookup} />}
-        {atEnd && !reveal && !revealError && (
+        {fullTime && reveal && <RevealPanel reveal={reveal} players={lookup} />}
+        {fullTime && !reveal && !revealError && (
           <Text textStyle="caption" color="ink.secondary">
             Opening the envelopes…
           </Text>

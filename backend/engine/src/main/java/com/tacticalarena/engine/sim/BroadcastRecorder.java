@@ -157,7 +157,7 @@ final class BroadcastRecorder {
         Window win = new Window(dt, moved);
         for (PendingFlight f : planFlights) {
             double t0 = grid(f.t0 * win.k);
-            double t1 = Math.max(t0 + 0.1, grid(f.t1 * win.k));
+            double t1 = dt == 0 ? t0 : Math.max(t0 + 0.1, grid(f.t1 * win.k));
             flights.add(new Broadcast.Flight(f.eventId, f.kind, ds(t0), ds(t1), f.from, f.to, f.completed));
         }
         for (PendingCue c : planCues) cues.add(new Broadcast.Cue(ds(c.tau * win.k), c.eventId));
@@ -220,7 +220,7 @@ final class BroadcastRecorder {
             // Snapped to the 0.1 s grid frames are stored on, so two samples in one tenth always agree.
             for (BallSeg s : segs) {
                 double t0 = grid(s.t0 * k);
-                double t1 = s.t1 == s.t0 ? t0 : Math.max(t0 + 0.1, grid(s.t1 * k));
+                double t1 = s.t1 == s.t0 || dt == 0 ? t0 : Math.max(t0 + 0.1, grid(s.t1 * k));
                 segments.add(new BallSeg(s.order, t0, t1, s.fromX, s.fromY, s.toX, s.toY));
             }
             for (PhaseKey p : phaseKeys) keys.add(new PhaseKey(p.order, grid(p.tau * k), p.phase, p.team));

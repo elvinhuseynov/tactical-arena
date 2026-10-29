@@ -17,6 +17,7 @@ import com.tacticalarena.engine.policy.MatchRunner;
 import com.tacticalarena.engine.policy.MatchRunner.PlayedMatch;
 import com.tacticalarena.engine.policy.Policies;
 import com.tacticalarena.engine.policy.Policy;
+import com.tacticalarena.engine.policy.ScriptedPolicy;
 import com.tacticalarena.engine.policy.StaticPolicy;
 import com.tacticalarena.engine.tactics.OrderValidator;
 import com.tacticalarena.engine.validation.PublicProjection;
@@ -47,6 +48,59 @@ public class MatchService {
         PlayedMatch match = MatchRunner.play(startState(setup), policies(setup), config);
         return new TacticalReveal(match.finalState().score(),
                 PerTeam.of(plans(match.ordersByRound().blue()), plans(match.ordersByRound().red())));
+    }
+
+    /** Round-by-round play (D-078): replays rounds 1..k from the human's orders and returns round k only. */
+    public PlayRound playRound(PlayRequest request) {
+        Scripted scripted = scripted(request);
+        PlayedMatch match = MatchRunner.play(scripted.start(), scripted.policies(), config, request.orders().size());
+        RoundResult last = match.rounds().get(match.rounds().size() - 1);
+        return new PlayRound(scripted.start().engineVersion(), config.version(), request.setup().seed(),
+                PublicProjection.of(scripted.start()), match.rounds().size() - 1,
+                new MatchReplay.Round(last.publicSummary(), last.events(), last.broadcast(), PublicProjection.of(last.nextState())));
+    }
+
+    /** Both sides' orders for a round-by-round match; only once all ten rounds have been played. */
+    public TacticalReveal playReveal(PlayRequest request) {
+        if (request.orders() == null || request.orders().size() != MatchState.ROUNDS) {
+            throw new IllegalArgumentException("The reveal is only available at full time (orders for all ten rounds)");
+        }
+        Scripted scripted = scripted(request);
+        PlayedMatch match = MatchRunner.play(scripted.start(), scripted.policies(), config);
+        return new TacticalReveal(match.finalState().score(),
+                PerTeam.of(plans(match.ordersByRound().blue()), plans(match.ordersByRound().red())));
+    }
+
+    private record Scripted(MatchState start, PerTeam<Policy> policies) {
+    }
+
+    private static Scripted scripted(PlayRequest request) {
+        if (request == null || request.setup() == null) throw new IllegalArgumentException("A match setup is required");
+        MatchSetup setup = request.setup();
+        if (setup.blue() == null || setup.red() == null) throw new IllegalArgumentException("Both sides are required");
+        boolean blueHuman = MANUAL.equals(setup.blue().controller());
+        boolean redHuman = MANUAL.equals(setup.red().controller());
+        if (blueHuman == redHuman) throw new IllegalArgumentException("Exactly one side must be played by you (MANUAL)");
+        List<PlayRequest.RoundOrders> input = request.orders();
+        if (input == null || input.isEmpty() || input.size() > MatchState.ROUNDS) {
+            throw new IllegalArgumentException("Orders for 1 to 10 rounds are required");
+        }
+        TeamId human = blueHuman ? TeamId.BLUE : TeamId.RED;
+        MatchState fixture = startState(setup);
+        List<ManagerOrders> orders = new ArrayList<>();
+        for (PlayRequest.RoundOrders o : input) {
+            if (o == null || o.formation() == null) throw new IllegalArgumentException("Each round needs a formation");
+            ManagerOrders m = new ManagerOrders(FormationId.fromLabel(o.formation()), o.tactics(), targeted(o.targeted()));
+            OrderValidator.validate(m, human, fixture);
+            orders.add(m);
+        }
+        MatchState start = new MatchState(fixture.engineVersion(), fixture.balanceVersion(), 0, 0, fixture.score(), fixture.ball(),
+                null, fixture.players(), fixture.activeOrders().with(human, orders.get(0)), fixture.firstHalfKickoff(),
+                fixture.rngState());
+        SideSetup bot = human == TeamId.BLUE ? setup.red() : setup.blue();
+        Policy botPolicy = policy(bot);
+        Policy you = new ScriptedPolicy(orders);
+        return new Scripted(start, human == TeamId.BLUE ? PerTeam.of(you, botPolicy) : PerTeam.of(botPolicy, you));
     }
 
     private static List<TacticalReveal.RoundPlan> plans(List<ManagerOrders> orders) {

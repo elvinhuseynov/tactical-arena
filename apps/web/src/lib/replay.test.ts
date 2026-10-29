@@ -1,6 +1,6 @@
 import type { Broadcast, MatchEvent, MatchReplay } from '@tactical-arena/contracts';
-import { describe, expect, it } from 'vitest';
-import { parseMatchReplay, PrivatePayloadError } from '@/lib/api';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parseMatchReplay, playRound, PrivatePayloadError } from '@/lib/api';
 import { liveCaption, type PlayerLookup } from '@/lib/matchText';
 import { buildTimeline, latestCue, sampleAt, scoreAt } from '@/lib/replay';
 import { MAX_NUDGE, MIN_GAP, separate } from '@/lib/tokenLayout';
@@ -108,5 +108,15 @@ describe('parseMatchReplay', () => {
     const nested = replayOf([frame(0, 0)]);
     (nested.rounds[3] as unknown as Record<string, unknown>).tactics = {};
     expect(() => parseMatchReplay(nested)).toThrow(PrivatePayloadError);
+  });
+});
+
+describe('playRound', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('refuses a round that carries the bot’s plan before full time', async () => {
+    const leaked = { roundIndex: 0, round: { summary: {}, events: [], broadcast: {}, after: {} }, tactics: { buildUp: 'DIRECT' } };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(leaked), { status: 200 })));
+    await expect(playRound({ setup: {} as never, orders: [] })).rejects.toThrow(PrivatePayloadError);
   });
 });

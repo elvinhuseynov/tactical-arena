@@ -197,3 +197,19 @@ export type MatchReplay = {
 
 export type RoundPlan = { roundIndex: number; formation: FormationLabel; tactics: TeamTactics; targeted: TargetedInput };
 export type TacticalReveal = { finalScore: PerTeam<number>; plans: PerTeam<RoundPlan[]> };
+
+/* ---------- Round-by-round play vs a bot (POST /api/matches/play, D-078) ---------- */
+
+/** Your orders for one nine-minute round. */
+export type RoundOrders = { formation: FormationLabel; tactics: TeamTactics; targeted: TargetedInput };
+/** The side whose controller is MANUAL is you; `orders` are yours for rounds 1..k. */
+export type PlayRequest = { setup: MatchSetup; orders: RoundOrders[] };
+/** Round k only (public shapes); the bot's orders stay hidden until the full-time reveal. */
+export type PlayRound = {
+  engineVersion: string;
+  balanceVersion: string;
+  seed: number;
+  kickoff: PublicMatchView;
+  roundIndex: number;
+  round: MatchReplay['rounds'][number];
+};

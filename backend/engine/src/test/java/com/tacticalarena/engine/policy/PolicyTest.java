@@ -123,4 +123,22 @@ class PolicyTest {
         assertTrue(new HashSet<>(match.ordersByRound().blue()).size() > 1, "COUNTER never changed its plan");
         assertTrue(new HashSet<>(match.ordersByRound().red()).size() > 1, "REACTIVE never changed its plan");
     }
+
+    @Test
+    void roundByRoundPlayReplaysEarlierRoundsExactlyWhenOrdersAreAdded() {
+        MatchState start = fixture(31);
+        ManagerOrders first = start.activeOrders().blue();
+        ManagerOrders second = first.withTactics(new com.tacticalarena.engine.model.TeamTactics(
+                com.tacticalarena.engine.model.TeamTactics.BuildUp.DIRECT, com.tacticalarena.engine.model.TeamTactics.DefensivePosture.HIGH,
+                com.tacticalarena.engine.model.TeamTactics.AttackFocus.LEFT, com.tacticalarena.engine.model.TeamTactics.DefensiveWidth.NARROW,
+                com.tacticalarena.engine.model.TeamTactics.AfterRegain.COUNTER));
+        MatchRunner.PlayedMatch one = MatchRunner.play(start,
+                PerTeam.of(new ScriptedPolicy(List.of(first)), Policies.create("COUNTER", 0)), CONFIG, 1);
+        MatchRunner.PlayedMatch two = MatchRunner.play(start,
+                PerTeam.of(new ScriptedPolicy(List.of(first, second)), Policies.create("COUNTER", 0)), CONFIG, 2);
+        assertEquals(1, one.rounds().size());
+        assertEquals(2, two.rounds().size());
+        assertEquals(one.rounds().get(0), two.rounds().get(0), "adding round 2's orders must not change round 1");
+        assertEquals(second, two.ordersByRound().blue().get(1));
+    }
 }

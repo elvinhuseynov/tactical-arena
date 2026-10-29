@@ -9,9 +9,11 @@ import com.tacticalarena.engine.model.FormationId;
 import com.tacticalarena.engine.model.MatchEvent;
 import com.tacticalarena.engine.model.MatchState;
 import com.tacticalarena.engine.model.PlayerState;
+import com.tacticalarena.engine.model.ReplayFrame;
 import com.tacticalarena.engine.model.RoundResult;
 import com.tacticalarena.engine.model.RoundSummary;
 import com.tacticalarena.engine.model.TeamId;
+import com.tacticalarena.engine.pitch.Pitch;
 import com.tacticalarena.engine.sim.RoundSimulator;
 
 import java.io.IOException;
@@ -105,12 +107,51 @@ final class Realism {
                     }
                 }
             }
+            restartLaws(t, result, s.toSecond());
             state = result.nextState();
         }
         t.add("chance quality", cq);
         t.add("shot distance", distance);
         t.matches = 1;
         return t;
+    }
+
+    /**
+     * D-077 restart laws, read from the replay keyframe recorded when each restart is taken: the nearest opponent at
+     * free kicks and corners, encroachments (inside 9.15 m, or 2 m at throw-ins), attackers in the box at goal kicks.
+     * Restarts cut short by the end of a round are skipped (a known limitation).
+     */
+    private static void restartLaws(Tally t, RoundResult result, int roundEnd) {
+        for (MatchEvent e : result.events()) {
+            if (e.type() != EventType.RESTART || e.second() == roundEnd) continue;
+            String kind = String.valueOf(e.evidence().get("restart"));
+            ReplayFrame taken = null;
+            for (ReplayFrame f : result.replay()) if (f.eventId().equals(e.id())) taken = f;
+            if (taken == null) continue;
+            if (kind.equals("GOAL_KICK")) {
+                t.add("goal kicks", 1);
+                for (ReplayFrame.PlayerPosition p : taken.players()) {
+                    if (p.id().startsWith(e.teamId().name())) continue;
+                    double rx = Pitch.rel(e.teamId(), p.x());
+                    if (rx < Pitch.unitsX(16.5) && Math.abs(Pitch.rel(e.teamId(), p.y()) - 5000) <= 20.16 / Pitch.WIDTH_M * Pitch.SIZE) {
+                        t.add("attackers in box at goal kicks", 1);
+                    }
+                }
+                continue;
+            }
+            double required = kind.equals("THROW_IN") ? 2.0 : kind.equals("FREE_KICK") || kind.equals("CORNER") ? 9.15 : -1;
+            if (required < 0) continue;
+            double nearest = Double.MAX_VALUE;
+            for (ReplayFrame.PlayerPosition p : taken.players()) {
+                if (!p.id().startsWith(e.teamId().name())) nearest = Math.min(nearest, Pitch.meters(p.x(), p.y(), e.from().x(), e.from().y()));
+            }
+            t.add("restarts checked", 1);
+            if (nearest < required - 0.5) t.add("encroachments", 1);
+            if (required > 2) {
+                t.add("set-piece restarts", 1);
+                t.add("nearest opponent at set pieces", nearest);
+            }
+        }
     }
 
     static void run(Path dir, String header, int matchesPerSquad, long seed, EngineBalanceConfig config) throws IOException {
@@ -135,6 +176,12 @@ final class Realism {
                 {"Corners", String.format(Locale.ROOT, "%.1f", m.get("corners") / n), "9–11"},
                 {"Fouls", String.format(Locale.ROOT, "%.1f", m.get("fouls") / n), "20–25"},
                 {"Penalties", String.format(Locale.ROOT, "%.2f", m.getOrDefault("penalties", 0.0) / n), "0.25–0.35"},
+                {"Nearest opponent when a free kick or corner is taken (m)", String.format(Locale.ROOT, "%.1f",
+                        m.getOrDefault("nearest opponent at set pieces", 0.0) / m.getOrDefault("set-piece restarts", 1.0)), "≥ 9.15 (law)"},
+                {"Encroachments at free kicks, corners, throw-ins", String.format(Locale.ROOT, "%.0f of %.0f",
+                        m.getOrDefault("encroachments", 0.0), m.getOrDefault("restarts checked", 0.0)), "0 (law)"},
+                {"Attackers in the box when a goal kick is taken", String.format(Locale.ROOT, "%.0f in %.0f goal kicks",
+                        m.getOrDefault("attackers in box at goal kicks", 0.0), m.getOrDefault("goal kicks", 0.0)), "0 (law)"},
         };
         StringBuilder md = new StringBuilder("# Suite `realism`\n\n").append(header)
                 .append(String.format(Locale.ROOT, "\n\n%d mirrored PASSIVE matches (%d per squad, 4-3-3). Reference ranges are rough"

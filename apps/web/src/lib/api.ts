@@ -1,4 +1,4 @@
-import type { MatchReplay, MatchSetup, PublicMatchView, TacticalReveal } from '@tactical-arena/contracts';
+import type { MatchReplay, MatchSetup, PlayRequest, PlayRound, PublicMatchView, TacticalReveal } from '@tactical-arena/contracts';
 
 /** Keys that only exist on server-private shapes. Their presence means a server bug, so refuse the payload. */
 const PRIVATE_KEYS = new Set(['activeOrders', 'rngState', 'privateAudit', 'ordersUsed', 'decisions']);
@@ -78,4 +78,17 @@ export async function simulateMatch(setup: MatchSetup): Promise<MatchReplay> {
 /** Call only once the replay has reached full time. */
 export async function revealMatch(setup: MatchSetup): Promise<TacticalReveal> {
   return (await postJson('/api/matches/reveal', setup)) as TacticalReveal;
+}
+
+/** Round-by-round play: replays your orders for rounds 1..k and returns round k only (D-078). */
+export async function playRound(request: PlayRequest): Promise<PlayRound> {
+  const json = await postJson('/api/matches/play', request);
+  const leak = findPrivateKey(json, '$', REPLAY_PRIVATE_KEYS);
+  if (leak) throw new PrivatePayloadError(`Refusing round containing private field ${leak}`);
+  return json as PlayRound;
+}
+
+/** Both plans of a round-by-round match; the server refuses before all ten rounds are played. */
+export async function playReveal(request: PlayRequest): Promise<TacticalReveal> {
+  return (await postJson('/api/matches/play/reveal', request)) as TacticalReveal;
 }

@@ -32,6 +32,18 @@ public class MatchController {
         return matches.reveal(setup);
     }
 
+    /** Round-by-round play against a bot (D-078): your orders for rounds 1..k in, round k out. */
+    @PostMapping("/play")
+    public PlayRound play(@RequestBody PlayRequest request) {
+        return matches.playRound(request);
+    }
+
+    /** Both plans of a round-by-round match, once all ten rounds have been played. */
+    @PostMapping("/play/reveal")
+    public TacticalReveal playReveal(@RequestBody PlayRequest request) {
+        return matches.playReveal(request);
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail invalidSetup(IllegalArgumentException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());

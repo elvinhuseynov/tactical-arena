@@ -3,14 +3,13 @@ import NextLink from 'next/link';
 
 const STAGES = [
   { week: 'Week 1', title: 'Rules, types, fixtures', state: 'Done', detail: 'Ported to Java; bit-identical to the original TypeScript starter.' },
-  { week: 'Week 2', title: 'Event-based engine', state: 'In review', detail: 'Ten 9-minute rounds run headlessly with evidence-backed events.' },
-  { week: 'Week 3', title: 'Balance experiments', state: 'In review', detail: 'Four bots, paired-seed batch runs, payoff matrix and defects list.' },
-  { week: 'Week 4', title: 'Playable test client', state: 'In progress', detail: 'Match viewer first: watch a full simulated match and its tactical reveal.' },
+  { week: 'Week 2', title: 'Event-based engine', state: 'Done', detail: 'Ten 9-minute rounds run headlessly with evidence-backed events.' },
+  { week: 'Week 3', title: 'Balance experiments', state: 'Done', detail: 'Four bots, paired-seed batch runs, payoff matrix and defects list.' },
+  { week: 'Week 4', title: 'Playable test client', state: 'In progress', detail: 'Match viewer, restart laws (balance-0.6.1) and round-by-round play against a bot.' },
 ] as const;
 
-const TONE: Record<(typeof STAGES)[number]['state'], 'green' | 'blue' | 'orange'> = {
+const TONE: Record<(typeof STAGES)[number]['state'], 'green' | 'orange'> = {
   Done: 'green',
-  'In review': 'blue',
   'In progress': 'orange',
 };
 
