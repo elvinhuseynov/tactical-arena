@@ -65,6 +65,8 @@ public record EngineBalanceConfig(
      *                           from him, dragging the marker and opening the centre for runners (D-070)
      * @param minCarrierGapMeters right after an action, an opponent closer than this to the ball carrier steps out to
      *                           it (D-077)
+     * @param minTeammateGapMeters in open play, two outfield teammates' targets closer than this are pushed apart; the
+     *                           carrier, the engaging presser and a man-marker keep theirs (D-080)
      */
     public record Movement(int postureShiftLow, int postureShiftHigh, double ballFollowX, double ballSideShiftY,
                            double widthNarrow, double widthBalanced, double widthWide, int focusShiftY,
@@ -78,7 +80,7 @@ public record EngineBalanceConfig(
                            int lateRunMaxX, double forwardFollowLow, double forwardFollowMid, double forwardFollowHigh,
                            int holdLineDepth, int holdLineBallGap, double collectSeconds, int farPostRelX,
                            int farPostOffsetY, int edgeArrivalRelX, double markedDriftMeters, int markedDriftUnits,
-                           double minCarrierGapMeters) {
+                           double minCarrierGapMeters, double minTeammateGapMeters) {
     }
 
     /**
@@ -86,17 +88,24 @@ public record EngineBalanceConfig(
      * inside {@code ownThirdDepth} of their own goal at least {@code ownThirdPressers} engage it, and other
      * outfielders mark goal-side of any attacker within {@code ownThirdMarkingMeters}. Elsewhere, free defenders shift
      * {@code zonalMarkPull} of the way toward goal-side of the nearest attacker within {@code zonalMarkMeters}; free
-     * centre-backs track a level attacker within {@code lineTrackMeters} sideways ({@code lineTrackPull}) while
-     * holding their line (D-066). Pressers aim {@code standOffMeters} goal-side of the ball and markers
-     * {@code markGapMeters} goal-side of their man. A man-marking order is carried out by one fixed defender, and only
+     * centre-backs track a level attacker within {@code lineTrackMeters} sideways while holding their line, standing
+     * {@code shoulderGapMeters} inside his shoulder (toward the goal centre) rather than on him (D-066, D-080).
+     * Pressers have roles (D-080): the nearest engages {@code standOffMeters} from the ball on its line to his own goal
+     * centre. A defender within {@code engagedMeters} of a player presses him fully; beyond that his pressure falls
+     * linearly to zero at {@code radiusMeters} (D-080). In the own third the second doubles up {@code doubleMeters} from the ball across that line on the inside
+     * (toward the middle of the pitch); elsewhere he blocks the pass to the carrier's most advanced teammate,
+     * {@code laneBlockShare} of the way from the ball. The third covers {@code coverDepthMeters} from the ball on the
+     * line to goal; any further presser blocks the next most advanced receiver. Markers stand {@code markGapMeters}
+     * goal-side of their man. A man-marking order is carried out by one fixed defender, and only
      * while his man is in the defending half within {@code markLeashMeters} of that defender's zone; otherwise he
      * holds his zone and the line stays intact (D-077).
      */
     public record Pressing(int lowOwnHalf, int lowOppHalf, int midOwnHalf, int midOppHalf, int highOwnHalf,
                            int highOppHalf, double radiusMeters, int ownThirdDepth, int ownThirdPressers,
                            double ownThirdMarkingMeters, double zonalMarkMeters, double zonalMarkPull,
-                           double lineTrackMeters, double lineTrackPull, double standOffMeters, double markGapMeters,
-                           double markLeashMeters) {
+                           double lineTrackMeters, double shoulderGapMeters, double standOffMeters,
+                           double markGapMeters, double markLeashMeters, double doubleMeters,
+                           double coverDepthMeters, double laneBlockShare, double engagedMeters) {
     }
 
     /**
@@ -206,13 +215,13 @@ public record EngineBalanceConfig(
 
     public static EngineBalanceConfig defaults() {
         return new EngineBalanceConfig(
-                "balance-0.6.1-unvalidated",
-                new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.34, 0.8, 0.95, 2.0, 2400, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0, 2050, 500, 2.0, 9200, 1200, 7900, 3.5, 2000, 1.0),
-                new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6, 12.0, 0.7, 1.5, 2.1, 25.0),
+                "balance-0.6.2-unvalidated",
+                new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.34, 0.8, 0.95, 2.0, 2400, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0, 2050, 500, 2.0, 9200, 1200, 7900, 3.5, 2000, 1.0, 2.0),
+                new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6, 12.0, 1.5, 1.5, 2.1, 25.0, 3.0, 5.0, 0.4, 3.0),
                 new Choice(0.55, 0.5, 1.6, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.23, 0.8, -1.65, 8.0, 0.35, -1.0, 3.0, 3500),
                 new Passing(50, 4.1, 0.6, 0.6, 0.5, 0.9, 4.0, 0.3, 10.5, 30, 800, 4000, 0.6, 1500, 0.08, 7.0, 0.8, 2200, 0.15, 3.5, 0.4),
                 new Carrying(900, -400, 0.6, 0.5, 0.4, 1.1),
-                new Shooting(30, 7000, 2.3, 0.15, 0.5, 0.4, 0.35, 0.3, 0.4, 0.8, 0.4, 2.0, 0.4),
+                new Shooting(30, 7000, 2.15, 0.15, 0.5, 0.4, 0.35, 0.3, 0.4, 0.8, 0.4, 2.0, 0.4),
                 new Stamina(0.45, 0.22, 2.0, 1.3, 0.6, 0.3, 0.6, 0.25, 4000),
                 new Offside(100, 260, 100),
                 new Timing(3, 4, 5, 5, 5, 4, 4, 3, 3, 60, 25, 7, 15, 12),

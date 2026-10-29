@@ -45,6 +45,7 @@ final class Positioning {
             assignSetPiece(sim, sim.setPieceSetup);
         } else {
             for (TeamId team : TeamId.values()) assignTeam(sim, team);
+            spaceTeammates(sim);
         }
         Body taker = sim.restartTaker;
         if (taker != null) {
@@ -92,6 +93,71 @@ final class Positioning {
             b.targetX = Pitch.clamp(sim.exclusionX + dxm / d * r * Pitch.SIZE / Pitch.LENGTH_M, 0, Pitch.SIZE);
             b.targetY = Pitch.clamp(sim.exclusionY + dym / d * r * Pitch.SIZE / Pitch.WIDTH_M, 0, Pitch.SIZE);
         }
+    }
+
+    /**
+     * Open-play spacing (D-080): two outfield teammates whose targets are closer than {@code minTeammateGapMeters}
+     * are pushed apart, one fixed-order pass. The carrier and anchored players (the engaging presser, a man-marker)
+     * keep their targets; of two free players the later one in squad order moves.
+     */
+    private static void spaceTeammates(Sim sim) {
+        double gap = sim.config.movement().minTeammateGapMeters();
+        for (TeamId team : TeamId.values()) {
+            List<Body> mates = sim.team(team).stream().filter(b -> !b.keeper()).toList();
+            for (int i = 0; i < mates.size(); i++) {
+                for (int j = i + 1; j < mates.size(); j++) {
+                    Body a = mates.get(i);
+                    Body b = mates.get(j);
+                    boolean bFixed = b == sim.holder || b.anchored;
+                    if ((a == sim.holder || a.anchored) && bFixed) continue;
+                    Body mover = bFixed ? a : b;
+                    Body other = mover == a ? b : a;
+                    pushApart(mover, other, gap);
+                }
+            }
+        }
+        // A forward waiting on the line stands on a defender's shoulder, not on him: sideways only, so the
+        // offside picture is unchanged.
+        TeamId attack = sim.possession;
+        if (attack == null) return;
+        double shoulder = sim.config.pressing().shoulderGapMeters();
+        for (Body a : sim.team(attack)) {
+            if (a.keeper() || a == sim.holder) continue;
+            for (Body d : sim.team(attack.opponent())) {
+                if (!d.keeper()) stepToShoulder(a, d, shoulder);
+            }
+        }
+    }
+
+    /** Moves {@code a}'s target sideways until it is at least {@code gap} metres from {@code d}'s target. */
+    private static void stepToShoulder(Body a, Body d, double gap) {
+        double dxm = (a.targetX - d.targetX) * Pitch.LENGTH_M / Pitch.SIZE;
+        double dym = (a.targetY - d.targetY) * Pitch.WIDTH_M / Pitch.SIZE;
+        if (Math.abs(dxm) >= gap || Math.hypot(dxm, dym) >= gap) return;
+        double side = Math.abs(dym) > 1e-6 ? Math.signum(dym) : d.targetY <= 5000 ? 1 : -1;
+        double lateral = StrictMath.sqrt(gap * gap - dxm * dxm);
+        a.targetY = Pitch.clamp(d.targetY + side * lateral * Pitch.SIZE / Pitch.WIDTH_M, MIN, MAX);
+    }
+
+    /** Moves {@code mover}'s target radially out to {@code gap} metres from {@code other}'s target if closer. */
+    private static void pushApart(Body mover, Body other, double gap) {
+        double dxm = (mover.targetX - other.targetX) * Pitch.LENGTH_M / Pitch.SIZE;
+        double dym = (mover.targetY - other.targetY) * Pitch.WIDTH_M / Pitch.SIZE;
+        double d = Math.hypot(dxm, dym);
+        if (d >= gap) return;
+        if (d < 1e-6) {
+            // Same spot: step from where he stands, or sideways toward the middle of the pitch.
+            dxm = (mover.x - other.targetX) * Pitch.LENGTH_M / Pitch.SIZE;
+            dym = (mover.y - other.targetY) * Pitch.WIDTH_M / Pitch.SIZE;
+            d = Math.hypot(dxm, dym);
+            if (d < 1e-6) {
+                dxm = 0;
+                dym = other.targetY <= 5000 ? 1 : -1;
+                d = 1;
+            }
+        }
+        mover.targetX = Pitch.clamp(other.targetX + dxm / d * gap * Pitch.SIZE / Pitch.LENGTH_M, MIN, MAX);
+        mover.targetY = Pitch.clamp(other.targetY + dym / d * gap * Pitch.SIZE / Pitch.WIDTH_M, MIN, MAX);
     }
 
     /** Kickoff shape: formation anchors kept in the own half (kicking side may stand closer to the centre). */
@@ -192,6 +258,7 @@ final class Positioning {
 
         for (Body b : sim.team(team)) {
             b.sprinting = false;
+            b.anchored = false;
             if (b == sim.holder) {
                 b.targetX = b.x;
                 b.targetY = b.y;
@@ -305,6 +372,7 @@ final class Positioning {
             if (target != sim.holder && inOwnHalf && onLeash) {
                 outfield.remove(marker);
                 goalSideOf(team, marker, target, markGap);
+                marker.anchored = true;
                 // He never drops behind the rest of his back line: following a striker into an offside position
                 // would hold everyone onside and pull the line deep.
                 double line = Double.MAX_VALUE;
@@ -315,12 +383,29 @@ final class Positioning {
                 marked = target;
             }
         }
+        // Press roles (D-080): engage, double up (own third) or block a pass, cover behind; never one spot.
+        List<Body> receivers = sim.team(team.opponent()).stream()
+                .filter(a -> !a.keeper() && a != sim.holder
+                        && Pitch.meters(a.x, a.y, sim.ballX, sim.ballY) <= sim.config.passing().maxMeters())
+                .sorted(Comparator.comparingDouble(a -> Pitch.rel(team, a.x)))
+                .toList();
         for (int i = 0; i < pressers && !outfield.isEmpty(); i++) {
             Body presser = nearest(outfield, sim.ballX, sim.ballY);
             outfield.remove(presser);
-            presser.targetX = Pitch.clamp(Pitch.rel(team, Pitch.rel(team, sim.ballX) - Pitch.unitsX(p.standOffMeters())), MIN, MAX);
-            presser.targetY = sim.ballY;
+            int lane = i == 1 ? 0 : i - 2;
+            double[] spot;
+            if (i == 0) spot = towardOwnGoal(sim, team, p.standOffMeters());
+            else if (i == 1 && ownThird) spot = insideOfBall(sim, team, presser, p.doubleMeters());
+            else if (i == 2 || lane >= receivers.size()) spot = towardOwnGoal(sim, team, p.coverDepthMeters());
+            else {
+                Body r = receivers.get(lane);
+                spot = new double[]{sim.ballX + (r.x - sim.ballX) * p.laneBlockShare(),
+                        sim.ballY + (r.y - sim.ballY) * p.laneBlockShare()};
+            }
+            presser.targetX = Pitch.clamp(spot[0], MIN, MAX);
+            presser.targetY = Pitch.clamp(spot[1], MIN, MAX);
             presser.sprinting = true;
+            presser.anchored = i == 0;
         }
         // Engage receivers: in the own third free outfielders mark goal-side; elsewhere they lean toward the nearest
         // attacker in their zone, so a denser block covers more receivers.
@@ -347,14 +432,49 @@ final class Positioning {
         }
     }
 
-    /** A centre-back stays on his line but slides sideways toward a level attacker nearby (D-066). */
+    /**
+     * A centre-back stays on his line but slides sideways toward a level attacker nearby (D-066), stopping
+     * {@code shoulderGapMeters} inside his shoulder, toward the goal centre, instead of standing on him (D-080).
+     */
     private static void trackAlongLine(TeamId team, Body d, List<Body> attackers, EngineBalanceConfig.Pressing p) {
         double lineRelX = Pitch.rel(team, d.targetX);
         Body level = nearest(attackers.stream().filter(x -> Math.abs(Pitch.rel(team, x.x) - lineRelX) <= 800).toList(),
                 d.targetX, d.targetY);
         if (level == null || Pitch.meters(level.x, level.y, d.targetX, d.targetY) > p.lineTrackMeters()) return;
         attackers.remove(level);
-        d.targetY += (level.y - d.targetY) * p.lineTrackPull();
+        double inside = level.y < 5000 ? 1 : -1;
+        d.targetY = Pitch.clamp(level.y + inside * p.shoulderGapMeters() * Pitch.SIZE / Pitch.WIDTH_M, MIN, MAX);
+    }
+
+    /**
+     * The point {@code meters} from the ball at right angles to its line to {@code team}'s own goal centre, on the
+     * side of the middle of the pitch (or the presser's side when the ball is central): closing the inside cut.
+     */
+    private static double[] insideOfBall(Sim sim, TeamId team, Body presser, double meters) {
+        double dxm = (Pitch.rel(team, 0) - sim.ballX) * Pitch.LENGTH_M / Pitch.SIZE;
+        double dym = (5000 - sim.ballY) * Pitch.WIDTH_M / Pitch.SIZE;
+        double d = Math.hypot(dxm, dym);
+        if (d < 1e-6) return new double[]{sim.ballX, sim.ballY};
+        double px = -dym / d;
+        double py = dxm / d;
+        double side = Math.abs(sim.ballY - 5000) > 1e-6 ? (5000 - sim.ballY) * py : (presser.y - sim.ballY) * py
+                + (presser.x - sim.ballX) * px;
+        if (side < 0) {
+            px = -px;
+            py = -py;
+        }
+        return new double[]{sim.ballX + px * meters * Pitch.SIZE / Pitch.LENGTH_M,
+                sim.ballY + py * meters * Pitch.SIZE / Pitch.WIDTH_M};
+    }
+
+    /** The point {@code meters} from the ball on the line to {@code team}'s own goal centre (absolute frame). */
+    private static double[] towardOwnGoal(Sim sim, TeamId team, double meters) {
+        double goalX = Pitch.rel(team, 0);
+        double dxm = (goalX - sim.ballX) * Pitch.LENGTH_M / Pitch.SIZE;
+        double dym = (5000 - sim.ballY) * Pitch.WIDTH_M / Pitch.SIZE;
+        double d = Math.hypot(dxm, dym);
+        double f = d < 1e-6 ? 0 : Math.min(meters, d) / d;
+        return new double[]{sim.ballX + (goalX - sim.ballX) * f, sim.ballY + (5000 - sim.ballY) * f};
     }
 
     private static void goalSideOf(TeamId team, Body defender, Body attacker, double gapUnits) {

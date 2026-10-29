@@ -130,11 +130,13 @@ final class Sim {
 
     private double pressureAt(TeamId pressingTeam, double x, double y) {
         double radius = config.pressing().radiusMeters();
+        double engaged = config.pressing().engagedMeters();
         double total = 0;
         for (Body o : team(pressingTeam)) {
             if (o.keeper()) continue;
             double d = Pitch.meters(o.x, o.y, x, y);
-            if (d < radius) total += (1 - d / radius) * (0.5 + o.defending() / 200.0) * o.fitness();
+            double closeness = Pitch.clamp((radius - d) / (radius - engaged), 0, 1);
+            total += closeness * (0.5 + o.defending() / 200.0) * o.fitness();
         }
         return total;
     }

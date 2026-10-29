@@ -19,6 +19,8 @@ final class Body {
     double targetX;
     double targetY;
     boolean sprinting;
+    /** This assignment's target must not be moved by teammate spacing: the engaging presser or a man-marker (D-080). */
+    boolean anchored;
     boolean tiringReported;
     /** Last movement step, for the viewer track only: seconds before moving off and speed in m/s. */
     double motionDelay;

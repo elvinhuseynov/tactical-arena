@@ -108,6 +108,7 @@ final class Realism {
                 }
             }
             restartLaws(t, result, s.toSecond());
+            spacing(t, result, byId);
             state = result.nextState();
         }
         t.add("chance quality", cq);
@@ -154,6 +155,44 @@ final class Realism {
         }
     }
 
+    /**
+     * D-080 spacing, read from the keyframe after each completed open-play pass or carry: two outfield teammates within
+     * 1.5 m of each other, three or more defenders within 4 m of the ball, and an attacker and a defender within 1 m
+     * of each other more than 5 m from the ball (a defender standing on his man instead of goal-side of him).
+     */
+    private static void spacing(Tally t, RoundResult result, Map<String, MatchEvent> byId) {
+        for (ReplayFrame f : result.replay()) {
+            MatchEvent e = byId.get(f.eventId());
+            if (e == null || f.possessionTeamId() == null || !Boolean.TRUE.equals(e.evidence().get("completed"))) continue;
+            if (e.type() != EventType.PASS && e.type() != EventType.DRIBBLE) continue;
+            t.add("spacing frames", 1);
+            List<ReplayFrame.PlayerPosition> outfield = f.players().stream()
+                    .filter(p -> !p.id().endsWith("-1")).toList();
+            boolean teammates = false;
+            boolean overlap = false;
+            int nearBall = 0;
+            for (int i = 0; i < outfield.size(); i++) {
+                ReplayFrame.PlayerPosition a = outfield.get(i);
+                boolean aAttacks = a.id().startsWith(f.possessionTeamId().name());
+                if (!aAttacks && Pitch.meters(a.x(), a.y(), f.ball().x(), f.ball().y()) < 4) nearBall++;
+                for (int j = i + 1; j < outfield.size(); j++) {
+                    ReplayFrame.PlayerPosition b = outfield.get(j);
+                    double d = Pitch.meters(a.x(), a.y(), b.x(), b.y());
+                    boolean same = aAttacks == b.id().startsWith(f.possessionTeamId().name());
+                    if (same && d < 1.5) teammates = true;
+                    if (!same && d < 1.0 && Pitch.meters(a.x(), a.y(), f.ball().x(), f.ball().y()) > 5) overlap = true;
+                }
+            }
+            if (teammates) t.add("teammate clump frames", 1);
+            if (nearBall >= 3) t.add("press pile frames", 1);
+            if (overlap) t.add("overlap frames", 1);
+        }
+    }
+
+    private static String share(Map<String, Double> m, String key) {
+        return String.format(Locale.ROOT, "%.1f%%", 100 * m.getOrDefault(key, 0.0) / m.getOrDefault("spacing frames", 1.0));
+    }
+
     static void run(Path dir, String header, int matchesPerSquad, long seed, EngineBalanceConfig config) throws IOException {
         Tally all = new Tally();
         for (Archetype squad : Archetype.values()) {
@@ -182,6 +221,9 @@ final class Realism {
                         m.getOrDefault("encroachments", 0.0), m.getOrDefault("restarts checked", 0.0)), "0 (law)"},
                 {"Attackers in the box when a goal kick is taken", String.format(Locale.ROOT, "%.0f in %.0f goal kicks",
                         m.getOrDefault("attackers in box at goal kicks", 0.0), m.getOrDefault("goal kicks", 0.0)), "0 (law)"},
+                {"Open-play frames with two teammates within 1.5 m", share(m, "teammate clump frames"), "rare"},
+                {"Open-play frames with 3+ defenders within 4 m of the ball", share(m, "press pile frames"), "rare"},
+                {"Open-play frames with a defender on top of an attacker away from the ball (< 1 m)", share(m, "overlap frames"), "rare"},
         };
         StringBuilder md = new StringBuilder("# Suite `realism`\n\n").append(header)
                 .append(String.format(Locale.ROOT, "\n\n%d mirrored PASSIVE matches (%d per squad, 4-3-3). Reference ranges are rough"
