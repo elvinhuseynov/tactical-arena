@@ -7,6 +7,8 @@ import { useT } from '@/i18n/provider';
 import { Box, Stack, Text } from '@chakra-ui/react';
 import type { MatchReplay, MatchSetup, PublicMatchView, RoundOrders, SideSetup } from '@tactical-arena/contracts';
 import { useCallback, useEffect, useState } from 'react';
+import { FriendMatch } from '@/components/match/FriendMatch';
+import { useInviteCode } from '@/lib/browserState';
 import { MatchViewer } from '@/components/match/MatchViewer';
 import { SetupPanel, type MatchMode } from '@/components/match/SetupPanel';
 import { Pitch } from '@/components/pitch/Pitch';
@@ -55,7 +57,10 @@ type Match =
 export function MatchLab() {
   const trn = useT();
   const [setup, setSetup] = useState<MatchSetup>(DEFAULT_SETUP);
-  const [mode, setMode] = useState<MatchMode>('watch');
+  const invite = useInviteCode();
+  const [chosenMode, setMode] = useState<MatchMode | null>(null);
+  /** An invite link (`?room=`) opens the two-manager lobby. */
+  const mode: MatchMode = chosenMode ?? (invite ? 'friend' : 'watch');
   const [lineup, setLineup] = useState<PublicMatchView | null>(null);
   const [match, setMatch] = useState<Match | null>(null);
   const [pending, setPending] = useState(false);
@@ -86,7 +91,7 @@ export function MatchLab() {
       const snapshot = mode === 'play' ? forPlay(setup) : setup;
       if (mode === 'watch') {
         setMatch({ mode, setup: snapshot, replay: await simulateMatch(snapshot) });
-      } else {
+      } else if (mode === 'play') {
         const first: RoundOrders = { formation: snapshot.blue.formation, tactics: snapshot.blue.tactics, targeted: snapshot.blue.targeted };
         const r = await playRound({ setup: snapshot, orders: [first] });
         const replay: MatchReplay = {
@@ -123,6 +128,8 @@ export function MatchLab() {
     () => (match?.mode === 'play' ? playReveal({ setup: match.setup, orders: match.orders }) : revealMatch(match!.setup)),
     [match],
   );
+
+  if (mode === 'friend' && !match) return <FriendMatch mode={mode} onModeChange={setMode} />;
 
   if (match) {
     return (

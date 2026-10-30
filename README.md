@@ -67,6 +67,21 @@ CLI options: `--seed`, `--blue-squad`/`--red-squad` (`BALANCED|POSSESSION|COUNTE
 
 The engine's behaviour, calibration snapshot, simplifications and proposed mechanics are recorded in [DECISIONS.md](DECISIONS.md). Week 3 findings are in [reports/week3/WEEK3_REPORT.md](reports/week3/WEEK3_REPORT.md); the latest balance iteration and open defects are in [reports/week4/ITERATION_4_BALANCE_0.6.1.md](reports/week4/ITERATION_4_BALANCE_0.6.1.md). The match output is **not** validated football realism.
 
+## Playing a friend on the same Wi-Fi
+
+No deployment needed: one computer runs the game, and anyone on the same network plays from a browser (laptop or phone).
+
+1. On the host computer, start both servers: `npm run api` in one terminal and `npm run dev` in another. Only port 3000 has to be reachable: the browser talks to the API through the web server.
+2. Open `http://localhost:3000/match` and choose **Play a friend → Open a room**. You manage Blue.
+3. Send the invite link shown with the room code. It uses this computer's Wi-Fi address (for example `http://192.168.1.20:3000/match?room=K7QX2M`) even if you opened the page as localhost. If it does not open, try the other addresses listed under it.
+4. Your friend opens the link, enters a name and joins as Red. Each round is played once both of you have sealed orders; neither sees the other's orders until full time.
+
+If the other device cannot connect:
+- check that both devices are on the same network, not a guest network that isolates devices;
+- when macOS asks whether Node may accept incoming connections, allow it. Otherwise check System Settings → Network → Firewall.
+
+Rooms live in the API's memory: restarting `npm run api` ends them.
+
 ## Languages
 
 Use the header selector for English, Azerbaijani, Turkish or Russian. The choice persists and applies to setup, tactical guidance, replays, analysis and backend messages. See [the i18n guide](docs/I18N.md) for catalogs, API negotiation and adding new messages. Verify translation coverage with `npm run check:i18n`.

@@ -5,7 +5,7 @@ import type { UserMessage } from '@/i18n/core';
 import { errorMessage } from '@/lib/api';
 import { useT } from '@/i18n/provider';
 import { Box, Button, Grid, HStack, NativeSelect, SegmentGroup, Stack, Tabs, Text, chakra } from '@chakra-ui/react';
-import type { Archetype, MatchReplay, PublicPlayer, RoundOrders, TacticalReveal } from '@tactical-arena/contracts';
+import type { Archetype, MatchReplay, PerTeam, PublicPlayer, RoundOrders, TacticalReveal, TeamId } from '@tactical-arena/contracts';
 import { memo, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { KeyMoments } from '@/components/match/KeyMoments';
 import { MatchAnalysis } from '@/components/match/MatchAnalysis';
@@ -99,6 +99,10 @@ export type PlayControls = {
   pending: boolean;
   error: UserMessage | null;
   submit: (orders: RoundOrders) => Promise<boolean>;
+  /** The side you manage; Blue against a bot. */
+  you?: TeamId;
+  /** Both managers' names in a two-manager match (D-091). */
+  names?: PerTeam<string | null>;
 };
 
 /**
@@ -106,11 +110,13 @@ export type PlayControls = {
  * plans are requested only once the clock reaches full time. In play mode the replay holds the rounds played so
  * far and pauses after each one for your next orders.
  */
-export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
+export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, startAt = 0 }: {
   replay: MatchReplay;
   reveal: () => Promise<TacticalReveal>;
   play?: PlayControls;
   onNewMatch: () => void;
+  /** Clock second to open at, paused (resuming a match already under way); 0 plays from kick-off. */
+  startAt?: number;
 }) {
   const trn = useT();
   const timeline = useMemo(() => buildTimeline(replay), [replay]);
@@ -127,8 +133,8 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
   const readings = useMemo(() => readingTimes(track, trn), [track, trn]);
   const notes = useMemo(() => fatigueNotes(replay, cueTime, lookup, trn), [replay, cueTime, lookup, trn]);
 
-  const [t, setT] = useState(0);
-  const [playing, setPlaying] = useState(() => !prefersReducedMotion());
+  const [t, setT] = useState(startAt);
+  const [playing, setPlaying] = useState(() => startAt === 0 && !prefersReducedMotion());
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(10);
   const [reveal, setReveal] = useState<TacticalReveal | null>(null);
   const [revealError, setRevealError] = useState<UserMessage | null>(null);
@@ -246,7 +252,10 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
         <HStack gap={{ base: 4, md: 8 }} justify="center" w="full">
           <HStack gap="2" flex="1" justify="end">
             <Box w="3" h="3" rounded="full" bg="team.blue" />
-            <Text textStyle="title">{trn(TEAM_NAME.BLUE)}</Text>
+            <Stack gap="0" align="end">
+              <Text textStyle="title">{trn(TEAM_NAME.BLUE)}</Text>
+              {play?.names?.blue && <Text textStyle="caption" color="ink.secondary">{play.names.blue}</Text>}
+            </Stack>
           </HStack>
           <Text
             fontSize={{ base: '2.5rem', md: '3.25rem' }}
@@ -259,7 +268,10 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
             {trn(score.blue)} : {trn(score.red)}
           </Text>
           <HStack gap="2" flex="1">
-            <Text textStyle="title">{trn(TEAM_NAME.RED)}</Text>
+            <Stack gap="0">
+              <Text textStyle="title">{trn(TEAM_NAME.RED)}</Text>
+              {play?.names?.red && <Text textStyle="caption" color="ink.secondary">{play.names.red}</Text>}
+            </Stack>
             <Box w="3" h="3" rounded="full" bg="team.red" />
           </HStack>
         </HStack>
@@ -324,6 +336,8 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
               pending={play.pending}
               error={play.error}
               onLock={lockOrders}
+              you={play.you}
+              opponentName={play.names ? play.names[play.you === 'RED' ? 'blue' : 'red'] ?? undefined : undefined}
             />
           )}
 

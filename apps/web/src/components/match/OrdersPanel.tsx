@@ -16,8 +16,9 @@ import { TEAM_NAME, type PlayerLookup } from '@/lib/matchText';
 const Fieldset = chakra('fieldset');
 
 /** Lowest-energy players of one side at the end of the round, tiring ones first. */
-function FatigueCheck({ team, players, numbers, energy }: {
+function FatigueCheck({ team, you, players, numbers, energy }: {
   team: TeamId;
+  you: TeamId;
   players: PublicPlayer[];
   numbers: Map<string, number>;
   energy: (id: string) => PlayerEnergy;
@@ -31,7 +32,7 @@ function FatigueCheck({ team, players, numbers, energy }: {
       <HStack gap="2">
         <Box w="2" h="2" rounded="full" bg={team === 'BLUE' ? 'team.blue' : 'team.red'} />
         <Text textStyle="caption" fontWeight="600">
-          {trn(team === 'BLUE' ? trn("Your side") : TEAM_NAME[team])}
+          {team === you ? trn("Your side") : trn(TEAM_NAME[team])}
         </Text>
         <Text textStyle="caption" color={tiring ? 'orange.600' : 'ink.secondary'} _dark={tiring ? { color: 'orange.300' } : undefined}>
           {trn(tiring ? trn("{0} tiring", [tiring]) : trn("no one tiring"))}
@@ -60,10 +61,11 @@ function FatigueCheck({ team, players, numbers, energy }: {
 }
 
 /**
- * Between rounds in play mode: your orders for the next nine minutes. The bot decides at the same moment from what
- * it has seen so far and never sees these.
+ * Between rounds: your orders for the next nine minutes. The other side (a bot, or another manager when
+ * {@code opponentName} is given) decides at the same moment and never sees these.
  */
-export function OrdersPanel({ nextRound, lastOrders, squad, opponents, players, numbers, energy, pending, error, onLock }: {
+export function OrdersPanel({ nextRound, lastOrders, squad, opponents, players, numbers, energy, pending, error, onLock, you = 'BLUE',
+  opponentName }: {
   /** Zero-based index of the round these orders are for. */
   nextRound: number;
   /** Your squad, for the shape preview. */
@@ -77,9 +79,14 @@ export function OrdersPanel({ nextRound, lastOrders, squad, opponents, players, 
   pending: boolean;
   error: UserMessage | null;
   onLock: (orders: RoundOrders) => void;
+  /** The side you manage. */
+  you?: TeamId;
+  /** The other manager's name in a two-manager match (D-091); absent against a bot. */
+  opponentName?: string;
 }) {
   const trn = useT();
   const [plan, setPlan] = useState<Plan>(lastOrders);
+  const other: TeamId = you === 'BLUE' ? 'RED' : 'BLUE';
   const from = nextRound * 9;
   const halfTime = nextRound === 5;
   const lookup: PlayerLookup = new Map(players.map((p) => [p.id, { name: p.name, teamId: p.teamId, number: numbers.get(p.id) ?? 0 }]));
@@ -89,16 +96,20 @@ export function OrdersPanel({ nextRound, lastOrders, squad, opponents, players, 
     <Stack gap="4" p={{ base: 4, md: 5 }} bg="surface.card" rounded="card" borderWidth="2px" borderColor="accent">
       <Stack gap="1">
         <HStack gap="2">
-          <Box w="2.5" h="2.5" rounded="full" bg="team.blue" />
+          <Box w="2.5" h="2.5" rounded="full" bg={you === 'BLUE' ? 'team.blue' : 'team.red'} />
           <Text textStyle="title">{trn(halfTime ? trn("Half time: orders for the second half") : trn("Orders for {0}′–{1}′", [from, from + 9]))}</Text>
         </HStack>
-        <Text textStyle="caption" color="ink.secondary">{trn("Round {0} of 10. The bot decides at the same time from what it has seen so far and never sees your orders.", [nextRound + 1])}</Text>
+        <Text textStyle="caption" color="ink.secondary">
+          {opponentName
+            ? trn("Round {0} of 10. {1} decides at the same time and never sees your orders.", [nextRound + 1, opponentName])
+            : trn("Round {0} of 10. The bot decides at the same time from what it has seen so far and never sees your orders.", [nextRound + 1])}
+        </Text>
       </Stack>
       <Stack gap="2" p="3" rounded="xl" bg="blackAlpha.50" _dark={{ bg: 'whiteAlpha.50' }}>
         <Text textStyle="caption" fontWeight="600">{trn("Fatigue check after {0}′", [from])}</Text>
         <SimpleGrid columns={{ base: 1, sm: 2 }} gap="3">
-          <FatigueCheck team="BLUE" players={players} numbers={numbers} energy={energy} />
-          <FatigueCheck team="RED" players={players} numbers={numbers} energy={energy} />
+          <FatigueCheck team={you} you={you} players={players} numbers={numbers} energy={energy} />
+          <FatigueCheck team={other} you={you} players={players} numbers={numbers} energy={energy} />
         </SimpleGrid>
       </Stack>
       <Fieldset disabled={pending} border="0" p="0" m="0" minW="0">
@@ -116,9 +127,13 @@ export function OrdersPanel({ nextRound, lastOrders, squad, opponents, players, 
           ))
         )}
         <Text textStyle="caption" color="ink.secondary">
-          {trn(pending
-            ? 'Sealed. The bot is deciding at the same moment and never sees these orders; both are revealed at full time.'
-            : trn("Once sealed they cannot be changed for this round. The bot decides at the same moment and never sees them."))}
+          {opponentName
+            ? pending
+              ? trn("Sealed. Waiting for {0} to seal their orders; both plans are revealed at full time.", [opponentName])
+              : trn("Once sealed they cannot be changed for this round. {0} seals at the same time and never sees them.", [opponentName])
+            : trn(pending
+              ? 'Sealed. The bot is deciding at the same moment and never sees these orders; both are revealed at full time.'
+              : trn("Once sealed they cannot be changed for this round. The bot decides at the same moment and never sees them."))}
         </Text>
       </Stack>
       <HStack justify="space-between" gap="3" wrap="wrap">

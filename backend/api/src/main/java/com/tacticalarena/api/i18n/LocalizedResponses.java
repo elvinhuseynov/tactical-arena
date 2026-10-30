@@ -2,6 +2,7 @@ package com.tacticalarena.api.i18n;
 
 import com.tacticalarena.api.matches.MatchReplay;
 import com.tacticalarena.api.matches.PlayRound;
+import com.tacticalarena.api.rooms.RoomView;
 import com.tacticalarena.engine.model.RoundSummary;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.Ordered;
@@ -81,6 +82,11 @@ public class LocalizedResponses implements ResponseBodyAdvice<Object> {
         if (body instanceof PlayRound play) {
             Map<String, Object> out = fields(play);
             out.put("round", round(play.round(), locale));
+            return out;
+        }
+        if (body instanceof RoomView room) {
+            Map<String, Object> out = fields(room);
+            out.put("rounds", room.rounds().stream().map(round -> round(round, locale)).toList());
             return out;
         }
         return body;

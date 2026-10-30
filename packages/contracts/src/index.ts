@@ -229,3 +229,32 @@ export type ShapeScenario = 'BUILD_UP' | 'DEFENDING' | 'JUST_WON';
 export type ShapePreviewRequest = { squad: Archetype; formation: FormationLabel; tactics: TeamTactics; scenario: ShapeScenario };
 /** The engine's target spot for each of the 22 players (you are Blue; the opponent is a Balanced 4-3-3 on default orders). */
 export type ShapePreview = { scenario: ShapeScenario; ball: Point; players: { playerId: string; x: number; y: number }[] };
+
+/* ---------- Two managers, one match (/api/rooms, D-091) ---------- */
+
+/** Your side of a room: a display name and the squad, formation and lineup picked before kick-off. */
+export type RoomSide = { name: string; squad: Archetype; formation: FormationLabel; lineup?: string[] };
+/** Your place in a room. Keep the token secret: it is the only proof the seat is yours. */
+export type RoomSeat = { code: string; team: TeamId; token: string };
+export type RoomPhase = 'WAITING_FOR_OPPONENT' | 'ORDERS' | 'FULL_TIME';
+/**
+ * What you may see of a room: public shapes plus your own orders. The opponent's orders never appear here; both plans
+ * come from the reveal at full time. `sealed` only says whether each side has locked orders for `nextRound`.
+ */
+export type RoomView = {
+  code: string;
+  phase: RoomPhase;
+  you: TeamId;
+  names: PerTeam<string | null>;
+  /** Each side's squad and formation (public, like the line-ups); null for a side not yet joined. */
+  squads: PerTeam<Archetype | null>;
+  formations: PerTeam<FormationLabel | null>;
+  kickoff: PublicMatchView | null;
+  rounds: MatchReplay['rounds'];
+  nextRound: number;
+  sealed: PerTeam<boolean>;
+  yourOrders: RoundOrders[];
+  engineVersion: string;
+  balanceVersion: string | null;
+  seed: number;
+};

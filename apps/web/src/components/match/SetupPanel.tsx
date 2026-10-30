@@ -17,9 +17,9 @@ import { ORDER_GUIDE, type OrderGuide } from '@/lib/orderGuide';
 import { playerOptionLabel } from '@/lib/ratings';
 
 /** Watch a whole simulated match, or play it round by round against a bot (you are Blue). */
-export type MatchMode = 'watch' | 'play';
+export type MatchMode = 'watch' | 'play' | 'friend';
 
-function Select<T extends string>({ label, value, options, onChange }: {
+export function Select<T extends string>({ label, value, options, onChange }: {
   label: string;
   value: T;
   options: { value: T; label: string }[];
@@ -183,6 +183,31 @@ function SideCard({ team, side, squad, opponents, mode, onChange }: {
   );
 }
 
+/** Watch a simulated match, play a bot, or play another manager (D-091); with a line on what each means. */
+export function ModeSwitch({ mode, onModeChange }: { mode: MatchMode; onModeChange: (mode: MatchMode) => void }) {
+  const trn = useT();
+  return (
+    <Stack gap="2">
+      <SegmentGroup.Root size="sm" alignSelf="start" value={mode}
+        onValueChange={(e) => onModeChange(e.value === 'play' || e.value === 'friend' ? e.value : 'watch')}>
+        <SegmentGroup.Indicator />
+        <SegmentGroup.Items items={[
+          { value: 'watch', label: trn('Watch a match') },
+          { value: 'play', label: trn('Play vs a bot') },
+          { value: 'friend', label: trn('Play a friend') },
+        ]} />
+      </SegmentGroup.Root>
+      <Text textStyle="caption" color="ink.secondary">
+        {mode === 'watch'
+          ? trn('The server simulates all 90 minutes; you watch it back.')
+          : mode === 'play'
+            ? trn('You manage Blue. After every nine minutes the match pauses and you set your orders for the next round; the bot decides at the same time without seeing yours.')
+            : trn('Two managers, one match. One opens a room and shares its code; the other joins from any device on the same network. You both seal orders for every nine minutes without seeing each other’s.')}
+      </Text>
+    </Stack>
+  );
+}
+
 /** True when every targeted order names a player. */
 export function setupComplete(setup: MatchSetup): boolean {
   return [setup.blue, setup.red].every((s) => s.controller !== 'MANUAL' || planComplete(s));
@@ -203,20 +228,7 @@ export function SetupPanel({ setup, mode, lineup, pending, error, onChange, onMo
   return (
     <Stack gap="5">
       <Stack gap="2">
-        <SegmentGroup.Root
-          size="sm"
-          alignSelf="start"
-          value={mode}
-          onValueChange={(e) => onModeChange(e.value === 'play' ? 'play' : 'watch')}
-        >
-          <SegmentGroup.Indicator />
-          <SegmentGroup.Items items={[{ value: 'watch', label: trn('Watch a match') }, { value: 'play', label: trn('Play vs a bot') }]} />
-        </SegmentGroup.Root>
-        <Text textStyle="caption" color="ink.secondary">
-          {trn(mode === 'watch'
-            ? 'The server simulates all 90 minutes; you watch it back.'
-            : 'You manage Blue. After every nine minutes the match pauses and you set your orders for the next round; the bot decides at the same time without seeing yours.')}
-        </Text>
+        <ModeSwitch mode={mode} onModeChange={onModeChange} />
       </Stack>
       <SimpleGrid columns={{ base: 1, md: 2 }} gap="4">
         {(['BLUE', 'RED'] as const).map((team) => {

@@ -1,6 +1,7 @@
 import { LOCALE_COOKIE, resolveLocale, type Locale, type UserMessage, english } from '@/i18n/core';
 import type {
-  MatchReplay, MatchSetup, PlayRequest, PlayRound, PublicMatchView, ShapePreview, ShapePreviewRequest, TacticalReveal,
+  MatchReplay, MatchSetup, PlayRequest, PlayRound, PublicMatchView, RoomSeat, RoomSide, RoomView, RoundOrders, ShapePreview,
+  ShapePreviewRequest, TacticalReveal,
 } from '@tactical-arena/contracts';
 
 /** Keys that only exist on server-private shapes. Their presence means a server bug, so refuse the payload. */
@@ -70,8 +71,12 @@ export function parseMatchReplay(json: unknown): MatchReplay {
   return replay;
 }
 
-async function postJson(path: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
-  const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', 'Accept-Language': browserLocale() }, body: JSON.stringify(body), signal });
+async function postJson(path: string, body: unknown, signal?: AbortSignal, headers: Record<string, string> = {}): Promise<unknown> {
+  return requestJson(path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal });
+}
+
+async function requestJson(path: string, init: RequestInit): Promise<unknown> {
+  const res = await fetch(path, { ...init, headers: { ...init.headers, 'Accept-Language': browserLocale() } });
   if (!res.ok) {
     const problem = (await res.json().catch(() => null)) as { detail?: string; messageKey?: string; messageValues?: string[] } | null;
     throw new ApiError(problem?.messageKey ? { key: problem.messageKey, values: problem.messageValues } : { key: 'API responded {0}', values: [res.status] });
@@ -112,4 +117,49 @@ export function browserLocale(): Locale {
   if (typeof document === 'undefined') return 'en';
   const value = document.cookie.split('; ').find((cookie) => cookie.startsWith(LOCALE_COOKIE + '='))?.split('=')[1];
   return resolveLocale(value ?? document.documentElement.lang);
+}
+
+/* ---------- Two managers, one match (D-091) ---------- */
+
+const SEAT_HEADER = 'X-Seat-Token';
+
+/**
+ * A room view carries your own orders (`yourOrders`) and nothing else private: anything order-shaped elsewhere means a
+ * server bug, so the view is refused.
+ */
+export function parseRoomView(json: unknown): RoomView {
+  const view = json as RoomView;
+  const leak = findPrivateKey({ ...view, yourOrders: [] }, '$', REPLAY_PRIVATE_KEYS);
+  if (leak) throw new PrivatePayloadError({ key: 'Refusing room containing private field {0}', values: [leak] });
+  return view;
+}
+
+/** Opens a room; you play Blue. */
+export async function createRoom(side: RoomSide): Promise<RoomSeat> {
+  return (await postJson('/api/rooms', side)) as RoomSeat;
+}
+
+/** Takes the other seat of a room; you play Red. */
+export async function joinRoom(code: string, side: RoomSide): Promise<RoomSeat> {
+  return (await postJson(`/api/rooms/${encodeURIComponent(code.trim().toUpperCase())}/join`, side)) as RoomSeat;
+}
+
+/** @param from first round to include; pass the number of rounds you already hold so polling stays light */
+export async function getRoom(seat: RoomSeat, from = 0, signal?: AbortSignal): Promise<RoomView> {
+  return parseRoomView(await requestJson(`/api/rooms/${encodeURIComponent(seat.code)}?from=${from}`, { headers: { [SEAT_HEADER]: seat.token }, signal }));
+}
+
+/** Seals your orders for the next round; the round is played once the other manager has sealed too. */
+export async function sealRoomOrders(seat: RoomSeat, orders: RoundOrders): Promise<RoomView> {
+  return parseRoomView(await postJson(`/api/rooms/${encodeURIComponent(seat.code)}/orders`, orders, undefined, { [SEAT_HEADER]: seat.token }));
+}
+
+/** The host computer's private-network addresses, for invite links that work on other devices. */
+export async function lanAddresses(): Promise<string[]> {
+  return (await requestJson('/api/rooms/addresses', {})) as string[];
+}
+
+/** Both plans; the server refuses before full time. */
+export async function roomReveal(seat: RoomSeat): Promise<TacticalReveal> {
+  return (await requestJson(`/api/rooms/${encodeURIComponent(seat.code)}/reveal`, { headers: { [SEAT_HEADER]: seat.token } })) as TacticalReveal;
 }

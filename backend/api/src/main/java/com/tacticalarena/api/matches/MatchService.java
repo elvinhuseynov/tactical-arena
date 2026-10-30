@@ -88,12 +88,7 @@ public class MatchService {
         TeamId human = blueHuman ? TeamId.BLUE : TeamId.RED;
         MatchState fixture = startState(setup);
         List<ManagerOrders> orders = new ArrayList<>();
-        for (PlayRequest.RoundOrders o : input) {
-            if (o == null || o.formation() == null) throw new IllegalArgumentException("Each round needs a formation");
-            ManagerOrders m = new ManagerOrders(FormationId.fromLabel(o.formation()), o.tactics(), targeted(o.targeted()));
-            OrderValidator.validate(m, human, fixture);
-            orders.add(m);
-        }
+        for (PlayRequest.RoundOrders o : input) orders.add(validated(o, human, fixture));
         MatchState start = new MatchState(fixture.engineVersion(), fixture.balanceVersion(), 0, 0, fixture.score(), fixture.ball(),
                 null, fixture.players(), fixture.activeOrders().with(human, orders.get(0)), fixture.firstHalfKickoff(),
                 fixture.rngState());
@@ -101,6 +96,50 @@ public class MatchService {
         Policy botPolicy = policy(bot);
         Policy you = new ScriptedPolicy(orders);
         return new Scripted(start, human == TeamId.BLUE ? PerTeam.of(you, botPolicy) : PerTeam.of(botPolicy, you));
+    }
+
+    /** One round's orders from an untrusted request, checked against the fixture they will be played in. */
+    private static ManagerOrders validated(PlayRequest.RoundOrders o, TeamId team, MatchState fixture) {
+        if (o == null || o.formation() == null) throw new IllegalArgumentException("Each round needs a formation");
+        ManagerOrders m = new ManagerOrders(FormationId.fromLabel(o.formation()), o.tactics(), targeted(o.targeted()));
+        OrderValidator.validate(m, team, fixture);
+        return m;
+    }
+
+    /** The match as it stands before kick-off: both lineups placed, default orders. Validates the setup. */
+    public MatchState kickoff(MatchSetup setup) {
+        return startState(setup);
+    }
+
+    /** Throws if {@code orders} are not legal for {@code team} in this setup; nothing is played. */
+    public void validate(MatchSetup setup, TeamId team, PlayRequest.RoundOrders orders) {
+        validated(orders, team, startState(setup));
+    }
+
+    /**
+     * Two managers, one per side (D-091): replays both sides' sealed orders for rounds 1..k (equal-length lists, oldest
+     * first). Deterministic, like round-by-round play against a bot.
+     */
+    public PlayedMatch playBoth(MatchSetup setup, List<PlayRequest.RoundOrders> blue, List<PlayRequest.RoundOrders> red) {
+        if (blue.isEmpty() || blue.size() != red.size() || blue.size() > MatchState.ROUNDS) {
+            throw new IllegalArgumentException("Orders for 1 to 10 rounds are required");
+        }
+        MatchState fixture = startState(setup);
+        List<ManagerOrders> b = new ArrayList<>();
+        List<ManagerOrders> r = new ArrayList<>();
+        for (int i = 0; i < blue.size(); i++) {
+            b.add(validated(blue.get(i), TeamId.BLUE, fixture));
+            r.add(validated(red.get(i), TeamId.RED, fixture));
+        }
+        MatchState start = new MatchState(fixture.engineVersion(), fixture.balanceVersion(), 0, 0, fixture.score(), fixture.ball(),
+                null, fixture.players(), PerTeam.of(b.get(0), r.get(0)), fixture.firstHalfKickoff(), fixture.rngState());
+        return MatchRunner.play(start, PerTeam.of(new ScriptedPolicy(b), new ScriptedPolicy(r)), config, b.size());
+    }
+
+    /** Both sides' plans and the final score of a finished two-manager match. */
+    public TacticalReveal revealBoth(PlayedMatch match) {
+        return new TacticalReveal(match.finalState().score(),
+                PerTeam.of(plans(match.ordersByRound().blue()), plans(match.ordersByRound().red())));
     }
 
     private static List<TacticalReveal.RoundPlan> plans(List<ManagerOrders> orders) {
