@@ -20,6 +20,7 @@ function team(teamId: TeamId): PublicPlayer[] {
     energy: 10000,
     goalkeeper: i === 0,
     attributes: { shotStopping: 80, distribution: 72, handling: 79 },
+    naturalPosition: ORDER[i],
   }));
 }
 

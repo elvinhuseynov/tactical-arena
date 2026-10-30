@@ -115,7 +115,7 @@ public class MatchService {
         SideSetup red = setup.red();
         if (blue.squad() == null || red.squad() == null) throw new IllegalArgumentException("Both squads are required");
         MatchState fixture = Squads.createFixture(new FixtureOptions(blue.squad(), red.squad(),
-                formation(blue), formation(red), setup.seed()));
+                formation(blue), formation(red), setup.seed(), blue.lineup(), red.lineup()));
         PerTeam<ManagerOrders> orders = PerTeam.of(orders(fixture, TeamId.BLUE, blue), orders(fixture, TeamId.RED, red));
         return new MatchState(fixture.engineVersion(), fixture.balanceVersion(), 0, 0, fixture.score(), fixture.ball(), null,
                 fixture.players(), orders, fixture.firstHalfKickoff(), fixture.rngState());

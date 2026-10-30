@@ -1,4 +1,9 @@
-import type { PublicPlayer } from '@tactical-arena/contracts';
+'use client';
+
+import { useT } from '@/i18n/provider';
+import type { Point, PublicPlayer } from '@tactical-arena/contracts';
+import { ReplayOverlays, type OverlayGeometry, type OverlayToggles } from '@/components/match/ReplayOverlays';
+import type { PlayerEnergy } from '@/lib/fatigue';
 import { Ball, PitchSurface, PlayerToken } from '@/components/pitch/Pitch';
 import { SVG_HEIGHT, SVG_WIDTH, toSvg } from '@/lib/pitchGeometry';
 import type { Flight, Sample } from '@/lib/replay';
@@ -43,13 +48,18 @@ function FlightLine({ flight, t }: { flight: Flight; t: number }) {
  * The broadcast at one instant. Players and ball come from the engine-recorded track; tokens are nudged apart only
  * for legibility. Draw order: off-ball players, the ball carrier, the ball, then the possession ring.
  */
-export function MatchPitch({ players, numbers, sample, flights, t }: {
+export function MatchPitch({ players, numbers, sample, flights, t, energy, overlays }: {
   players: PublicPlayer[];
   numbers: Map<string, number>;
   sample: Sample;
   flights: Flight[];
   t: number;
+  /** Energy as last recorded at this clock time; tiring players get a marker. */
+  energy?: (id: string) => PlayerEnergy;
+  /** Tactical overlays from the latest recorded keyframe. */
+  overlays?: { geometry: OverlayGeometry; ball: Point; toggles: OverlayToggles };
 }) {
+  const trn = useT();
   const tokens = players.map((p) => {
     const at = sample.players.get(p.id) ?? p;
     return { id: p.id, ...toSvg(at.x, at.y) };
@@ -59,7 +69,7 @@ export function MatchPitch({ players, numbers, sample, flights, t }: {
   const holder = sample.holderId ? layout.get(sample.holderId) : undefined;
 
   return (
-    <PitchSurface label="Match replay: 22 players and the ball as recorded by the engine">
+    <PitchSurface label={trn("Match replay: 22 players and the ball as recorded by the engine")}>
       <defs>
         <clipPath id="pitch-clip">
           <rect x="0" y="0" width={SVG_WIDTH} height={SVG_HEIGHT} />
@@ -70,11 +80,15 @@ export function MatchPitch({ players, numbers, sample, flights, t }: {
           <FlightLine key={`${f.fromDs}-${f.eventId ?? f.kind}-${f.to.x}`} flight={f} t={t} />
         ))}
       </g>
+      {overlays && <ReplayOverlays geometry={overlays.geometry} ball={overlays.ball} toggles={overlays.toggles} />}
       {ordered.map((p) => {
         const at = layout.get(p.id)!;
         const number = numbers.get(p.id) ?? 0;
+        const e = energy?.(p.id);
+        const tiring = e ? e.tiringSince !== null : false;
+        const title = `#${number} ${p.name} · ${trn(p.position)}${e ? trn(" · energy {0}%{1}", [e.percent, tiring ? trn(", tiring") : '']) : ''}`;
         return (
-          <PlayerToken key={p.id} cx={at.cx} cy={at.cy} teamId={p.teamId} number={number} title={`#${number} ${p.name} · ${p.position}`} />
+          <PlayerToken key={p.id} cx={at.cx} cy={at.cy} teamId={p.teamId} number={number} title={title} tiring={tiring} />
         );
       })}
       <Ball x={sample.ball.x} y={sample.ball.y} dead={sample.ballState === 'OUT_OF_PLAY'} />

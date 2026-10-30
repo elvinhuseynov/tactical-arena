@@ -6,9 +6,6 @@ import com.tacticalarena.engine.data.Squads.FixtureOptions;
 import com.tacticalarena.engine.model.FormationId;
 import com.tacticalarena.engine.model.PublicMatchView;
 import com.tacticalarena.engine.validation.PublicProjection;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -30,8 +27,4 @@ public class FixtureController {
         return PublicProjection.of(Squads.createFixture(options));
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ProblemDetail invalidFixture(IllegalArgumentException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
-    }
 }

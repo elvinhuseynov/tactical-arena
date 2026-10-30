@@ -71,12 +71,13 @@ const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
 /**
  * The broadcast at clock time {@code t}: positions linear between the two recorded frames around it, never
  * extrapolated. Frames recorded at the same instant are a cut (a dead ball placed), so nothing slides across them.
+ * With {@code interpolate} false it shows the latest recorded frame as it was recorded.
  */
-export function sampleAt(timeline: Timeline, t: number): Sample {
+export function sampleAt(timeline: Timeline, t: number, interpolate = true): Sample {
   const { times, frames, playerIds } = timeline;
   const i = Math.max(0, frameIndexAt(times, t));
   const a = frames[i];
-  const b = frames[i + 1];
+  const b = interpolate ? frames[i + 1] : undefined;
   const span = b ? times[i + 1] - times[i] : 0;
   const f = span > 0 ? Math.min(1, Math.max(0, (t - times[i]) / span)) : 0;
   const players = new Map<string, Point>();
@@ -89,15 +90,32 @@ export function sampleAt(timeline: Timeline, t: number): Sample {
   return { players, ball, ballState: a.ballState, holderId: a.holderId, phase: a.phase, phaseTeam: a.phaseTeam };
 }
 
-/** Cues are commentary: tiredness is not narrated. */
-const NARRATED = (e: MatchEvent) => e.type !== 'FATIGUE' && e.type !== 'MOVE';
+/** Events whose caption a tiring report must not cut short. */
+const HEADLINE = new Set<MatchEvent['type']>(['GOAL', 'SHOT', 'SAVE']);
 
-/** The latest narrated event visible at {@code t}, or null before kick-off. */
+/** Seconds a headline keeps the caption before a tiring report may replace it. */
+export const HEADLINE_HOLD = 5;
+
+/**
+ * The latest narrated event visible at {@code t}, or null before kick-off. A player starting to tire is narrated,
+ * except while a goal, shot or save from the last {@link HEADLINE_HOLD} seconds is still the story.
+ */
 export function latestCue(timeline: Timeline, t: number): Cue | null {
   for (let i = frameIndexAt(timeline.cueTimes, t); i >= 0; i--) {
-    if (NARRATED(timeline.cues[i].event)) return timeline.cues[i];
+    const cue = timeline.cues[i];
+    if (cue.event.type === 'MOVE') continue;
+    if (cue.event.type === 'FATIGUE' && headlineBefore(timeline, i)) continue;
+    return cue;
   }
   return null;
+}
+
+function headlineBefore(timeline: Timeline, index: number): boolean {
+  const at = timeline.cues[index].at;
+  for (let i = index - 1; i >= 0 && at - timeline.cues[i].at <= HEADLINE_HOLD; i--) {
+    if (HEADLINE.has(timeline.cues[i].event.type)) return true;
+  }
+  return false;
 }
 
 /** Score from the goals the broadcast has shown by {@code t}. */

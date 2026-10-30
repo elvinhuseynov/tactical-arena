@@ -1,13 +1,20 @@
 'use client';
 
+import type { UserMessage } from '@/i18n/core';
+
+import { useT } from '@/i18n/provider';
 import { Box, Button, Field, HStack, Input, NativeSelect, SegmentGroup, SimpleGrid, Stack, Text } from '@chakra-ui/react';
 import type {
-  FormationLabel, MatchSetup, PublicPlayer, SideSetup, TargetedInput, TeamId, TeamTactics,
+  Archetype, FormationLabel, MatchSetup, PublicPlayer, SideSetup, TargetedInput, TeamId, TeamTactics,
 } from '@tactical-arena/contracts';
 import type { ReactNode } from 'react';
-import {
-  BUILD_UP, CONTROLLERS, FOCUS, FORMATIONS, POSTURE, REGAIN, SQUADS, TARGETED, TEAM_NAME, WIDTH,
-} from '@/lib/matchText';
+import { CONTROLLERS, FORMATIONS, SQUADS, TARGETED, TEAM_NAME } from '@/lib/matchText';
+import { FormationSelector } from '@/components/match/FormationSelector';
+import { OrderChoice } from '@/components/match/OrderChoice';
+import { ShapePreviewPitch } from '@/components/match/ShapePreviewPitch';
+import { applyLineup, pool } from '@/lib/lineup';
+import { ORDER_GUIDE, type OrderGuide } from '@/lib/orderGuide';
+import { playerOptionLabel } from '@/lib/ratings';
 
 /** Watch a whole simulated match, or play it round by round against a bot (you are Blue). */
 export type MatchMode = 'watch' | 'play';
@@ -18,16 +25,17 @@ function Select<T extends string>({ label, value, options, onChange }: {
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
 }) {
+  const trn = useT();
   return (
     <Field.Root>
       <Field.Label textStyle="caption" color="ink.secondary">
-        {label}
+        {trn(label)}
       </Field.Label>
       <NativeSelect.Root size="sm">
         <NativeSelect.Field value={value} onChange={(e) => onChange(e.currentTarget.value as T)} rounded="lg">
           {options.map((o) => (
             <option key={o.value} value={o.value}>
-              {o.label}
+              {trn(o.label)}
             </option>
           ))}
         </NativeSelect.Field>
@@ -50,45 +58,41 @@ function Card({ children }: { children: ReactNode }) {
 
 export type Plan = { formation?: FormationLabel; tactics: TeamTactics; targeted: TargetedInput };
 
-/** The five tactical controls plus the targeted order; with {@code formation} set, the formation too. */
-export function PlanFields({ plan, opponents, onChange }: {
+/**
+ * The five team orders as choice cards, the targeted order, and (with {@code formation} set) the formation. With
+ * {@code preview} it also shows where the engine sends your players for these orders.
+ */
+export function PlanFields({ plan, opponents, onChange, preview }: {
   plan: Plan;
   /** Opposing line-up, for targeted orders; empty while it loads. */
   opponents: PublicPlayer[];
   onChange: (plan: Plan) => void;
+  preview?: { squad: Archetype; formation: FormationLabel };
 }) {
-  const setTactic = <K extends keyof TeamTactics>(key: K, value: TeamTactics[K]) =>
-    onChange({ ...plan, tactics: { ...plan.tactics, [key]: value } });
+  const trn = useT();
   const targets = opponents.filter((p) =>
     plan.targeted.kind === 'TARGET_DEFENDER' ? p.position === 'CB' || p.position === 'FB' : !p.goalkeeper);
   return (
-    <Stack gap="3">
-      <SimpleGrid columns={2} gap="3">
-        {plan.formation && (
-          <Select
-            label="Formation"
-            value={plan.formation}
-            options={FORMATIONS.map((f) => ({ value: f, label: f }))}
-            onChange={(formation) => onChange({ ...plan, formation })}
-          />
-        )}
-        <Select label="Build-up" value={plan.tactics.buildUp} options={entries(BUILD_UP)} onChange={(v) => setTactic('buildUp', v)} />
+    <Stack gap="5">
+      {plan.formation && (
         <Select
-          label="Without the ball"
-          value={plan.tactics.defensivePosture}
-          options={entries(POSTURE)}
-          onChange={(v) => setTactic('defensivePosture', v)}
+          label={trn("Formation")}
+          value={plan.formation}
+          options={FORMATIONS.map((f) => ({ value: f, label: f }))}
+          onChange={(formation) => onChange({ ...plan, formation })}
         />
-        <Select label="Attack through" value={plan.tactics.attackFocus} options={entries(FOCUS)} onChange={(v) => setTactic('attackFocus', v)} />
-        <Select
-          label="Defensive width"
-          value={plan.tactics.defensiveWidth}
-          options={entries(WIDTH)}
-          onChange={(v) => setTactic('defensiveWidth', v)}
+      )}
+      {(ORDER_GUIDE as readonly OrderGuide[]).map((guide) => (
+        <OrderChoice
+          key={guide.key}
+          guide={guide}
+          value={plan.tactics[guide.key]}
+          onChange={(value) => onChange({ ...plan, tactics: { ...plan.tactics, [guide.key]: value } })}
         />
-        <Select label="After winning it" value={plan.tactics.afterRegain} options={entries(REGAIN)} onChange={(v) => setTactic('afterRegain', v)} />
+      ))}
+      <SimpleGrid columns={{ base: 1, sm: 2 }} gap="3">
         <Select
-          label="Targeted order"
+          label={trn("Targeted order")}
           value={plan.targeted.kind}
           options={entries(TARGETED)}
           onChange={(kind) => onChange({ ...plan, targeted: { kind, playerId: null } })}
@@ -96,15 +100,16 @@ export function PlanFields({ plan, opponents, onChange }: {
       </SimpleGrid>
       {plan.targeted.kind !== 'NONE' && (
         <Select
-          label={plan.targeted.kind === 'MARK_PLAYER' ? 'Player to man-mark' : 'Defender to attack'}
+          label={plan.targeted.kind === 'MARK_PLAYER' ? trn("Player to man-mark") : trn("Defender to attack")}
           value={plan.targeted.playerId ?? ''}
           options={[
             { value: '', label: targets.length ? 'Choose a player…' : 'Loading line-up…' },
-            ...targets.map((p) => ({ value: p.id, label: `${p.name} · ${p.position}` })),
+            ...targets.map((p) => ({ value: p.id, label: playerOptionLabel(p, trn) })),
           ]}
           onChange={(playerId) => onChange({ ...plan, targeted: { ...plan.targeted, playerId: playerId || null } })}
         />
       )}
+      {preview && <ShapePreviewPitch squad={preview.squad} formation={plan.formation ?? preview.formation} tactics={plan.tactics} />}
     </Stack>
   );
 }
@@ -114,13 +119,17 @@ export function planComplete(plan: Plan): boolean {
   return plan.targeted.kind === 'NONE' || plan.targeted.playerId !== null;
 }
 
-function SideCard({ team, side, opponents, mode, onChange }: {
+function SideCard({ team, side, squad, opponents, mode, onChange }: {
   team: TeamId;
   side: SideSetup;
+  /** This side's generated players in slot order, for the formation selector; empty while loading. */
+  squad: PublicPlayer[];
+  /** The opposing side as it will be fielded, for targeted orders. */
   opponents: PublicPlayer[];
   mode: MatchMode;
   onChange: (side: SideSetup) => void;
 }) {
+  const trn = useT();
   const manual = side.controller === 'MANUAL';
   // In play mode you are Blue and Red is always a bot.
   const youFixed = mode === 'play' && team === 'BLUE';
@@ -129,30 +138,30 @@ function SideCard({ team, side, opponents, mode, onChange }: {
     <Card>
       <HStack gap="2.5">
         <Box w="3" h="3" rounded="full" bg={team === 'BLUE' ? 'team.blue' : 'team.red'} />
-        <Text textStyle="title">{TEAM_NAME[team]}</Text>
+        <Text textStyle="title">{trn(TEAM_NAME[team])}</Text>
         <Text textStyle="caption" color="ink.secondary">
-          {team === 'BLUE' ? 'attacks left → right' : 'attacks right → left'}
+          {trn(team === 'BLUE' ? trn("attacks left → right") : trn("attacks right → left"))}
         </Text>
       </HStack>
-      <SimpleGrid columns={2} gap="3">
-        <Select label="Squad" value={side.squad} options={SQUADS} onChange={(squad) => onChange({ ...side, squad })} />
-        <Select
-          label="Formation"
-          value={side.formation}
-          options={FORMATIONS.map((f) => ({ value: f, label: f }))}
-          onChange={(formation) => onChange({ ...side, formation })}
-        />
-      </SimpleGrid>
+      <Select label={trn("Squad")} value={side.squad} options={SQUADS} onChange={(value) => onChange({ ...side, squad: value })} />
+      <FormationSelector
+        team={team}
+        formation={side.formation}
+        squad={squad}
+        lineup={side.lineup}
+        onFormation={(formation) => onChange({ ...side, formation })}
+        onLineup={(lineup) => onChange({ ...side, lineup })}
+      />
       <Stack gap="1.5">
         {youFixed ? (
           <Text textStyle="caption" color="ink.secondary">
-            Manager: <b>You</b>. You set a plan now and can change it before every round.
+            {trn('Manager: You. You set a plan now and can change it before every round.')}
           </Text>
         ) : (
           <>
-            <Select label="Manager" value={side.controller} options={controllers} onChange={(controller) => onChange({ ...side, controller })} />
+            <Select label={trn("Manager")} value={side.controller} options={controllers} onChange={(controller) => onChange({ ...side, controller })} />
             <Text textStyle="caption" color="ink.secondary">
-              {CONTROLLERS.find((c) => c.value === side.controller)?.hint}
+              {trn(CONTROLLERS.find((c) => c.value === side.controller)?.hint)}
             </Text>
           </>
         )}
@@ -160,12 +169,13 @@ function SideCard({ team, side, opponents, mode, onChange }: {
       {manual && (
         <Stack gap="3" pt="3" borderTopWidth="1px" borderColor="hairline">
           <Text textStyle="caption" fontWeight="600">
-            {mode === 'play' ? 'Your plan for the first nine minutes' : 'Your plan (secret until full time)'}
+            {trn(mode === 'play' ? trn("Your plan for the first nine minutes") : trn("Your plan (secret until full time)"))}
           </Text>
           <PlanFields
             plan={{ tactics: side.tactics, targeted: side.targeted }}
             opponents={opponents}
             onChange={(plan) => onChange({ ...side, tactics: plan.tactics, targeted: plan.targeted })}
+            preview={team === 'BLUE' ? { squad: side.squad, formation: side.formation } : undefined}
           />
         </Stack>
       )}
@@ -183,11 +193,12 @@ export function SetupPanel({ setup, mode, lineup, pending, error, onChange, onMo
   mode: MatchMode;
   lineup: PublicPlayer[];
   pending: boolean;
-  error: string | null;
+  error: UserMessage | null;
   onChange: (setup: MatchSetup) => void;
   onModeChange: (mode: MatchMode) => void;
   onKickOff: () => void;
 }) {
+  const trn = useT();
   const ready = setupComplete(setup);
   return (
     <Stack gap="5">
@@ -195,16 +206,16 @@ export function SetupPanel({ setup, mode, lineup, pending, error, onChange, onMo
         <SegmentGroup.Root
           size="sm"
           alignSelf="start"
-          value={mode === 'watch' ? 'Watch a match' : 'Play vs a bot'}
-          onValueChange={(e) => onModeChange(e.value === 'Play vs a bot' ? 'play' : 'watch')}
+          value={mode}
+          onValueChange={(e) => onModeChange(e.value === 'play' ? 'play' : 'watch')}
         >
           <SegmentGroup.Indicator />
-          <SegmentGroup.Items items={['Watch a match', 'Play vs a bot']} />
+          <SegmentGroup.Items items={[{ value: 'watch', label: trn('Watch a match') }, { value: 'play', label: trn('Play vs a bot') }]} />
         </SegmentGroup.Root>
         <Text textStyle="caption" color="ink.secondary">
-          {mode === 'watch'
+          {trn(mode === 'watch'
             ? 'The server simulates all 90 minutes; you watch it back.'
-            : 'You manage Blue. After every nine minutes the match pauses and you set your orders for the next round; the bot decides at the same time without seeing yours.'}
+            : 'You manage Blue. After every nine minutes the match pauses and you set your orders for the next round; the bot decides at the same time without seeing yours.')}
         </Text>
       </Stack>
       <SimpleGrid columns={{ base: 1, md: 2 }} gap="4">
@@ -215,7 +226,8 @@ export function SetupPanel({ setup, mode, lineup, pending, error, onChange, onMo
               key={team}
               team={team}
               side={setup[key]}
-              opponents={lineup.filter((p) => p.teamId !== team)}
+              squad={pool(lineup, team, trn)}
+              opponents={applyLineup(pool(lineup, team === 'BLUE' ? 'RED' : 'BLUE', trn), (team === 'BLUE' ? setup.red : setup.blue).lineup, trn)}
               mode={mode}
               onChange={(side) => onChange({ ...setup, [key]: side })}
             />
@@ -230,9 +242,7 @@ export function SetupPanel({ setup, mode, lineup, pending, error, onChange, onMo
       >
         <HStack gap="2" align="end">
           <Field.Root w="auto">
-            <Field.Label textStyle="caption" color="ink.secondary">
-              Match seed
-            </Field.Label>
+            <Field.Label textStyle="caption" color="ink.secondary">{trn("Match seed")}</Field.Label>
             <Input
               size="sm"
               w="36"
@@ -251,9 +261,7 @@ export function SetupPanel({ setup, mode, lineup, pending, error, onChange, onMo
             rounded="lg"
             className="pressable"
             onClick={() => onChange({ ...setup, seed: Math.floor(Math.random() * 1_000_000_000) })}
-          >
-            Shuffle
-          </Button>
+          >{trn("Shuffle")}</Button>
         </HStack>
         <Button
           size="lg"
@@ -264,20 +272,16 @@ export function SetupPanel({ setup, mode, lineup, pending, error, onChange, onMo
           className="pressable"
           disabled={!ready}
           loading={pending}
-          loadingText={mode === 'watch' ? 'Simulating 90 minutes…' : 'Playing the first nine minutes…'}
+          loadingText={mode === 'watch' ? trn("Simulating 90 minutes…") : trn("Playing the first nine minutes…")}
           onClick={onKickOff}
-        >
-          Kick off
-        </Button>
+        >{trn("Kick off")}</Button>
       </Stack>
       {!ready && (
-        <Text textStyle="caption" color="ink.secondary" textAlign={{ sm: 'right' }}>
-          Choose the player for your targeted order first.
-        </Text>
+        <Text textStyle="caption" color="ink.secondary" textAlign={{ sm: 'right' }}>{trn("Choose the player for your targeted order first.")}</Text>
       )}
       {error && (
         <Text textStyle="caption" color="red.500" role="alert">
-          {error}
+          {trn(error)}
         </Text>
       )}
     </Stack>

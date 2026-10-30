@@ -1,3 +1,6 @@
+'use client';
+
+import { useT } from '@/i18n/provider';
 import type { PublicMatchView, TeamId } from '@tactical-arena/contracts';
 import type { ReactNode } from 'react';
 import { BAND_EDGES, LANE_EDGES, SVG_HEIGHT, SVG_WIDTH, toSvg } from '@/lib/pitchGeometry';
@@ -20,21 +23,30 @@ function PenaltyArea({ left }: { left: boolean }) {
   );
 }
 
-/** One footballer token at SVG coordinates; positioned with a transform so it can move every animation frame. */
-export function PlayerToken({ cx, cy, teamId, number, title }: {
+/** Fatigue marker colour (Chakra orange.500), readable on both team colours and the grass. */
+const TIRING_FILL = '#f97316';
+
+/**
+ * One footballer token at SVG coordinates; positioned with a transform so it can move every animation frame.
+ * {@code tiring} adds a small marker once the engine has reported the player tiring.
+ */
+export function PlayerToken({ cx, cy, teamId, number, title, tiring = false }: {
   cx: number;
   cy: number;
   teamId: TeamId;
   number: number;
   title: string;
+  tiring?: boolean;
 }) {
+  const trn = useT();
   return (
     <g transform={`translate(${cx} ${cy})`}>
-      <title>{title}</title>
+      <title>{trn(title)}</title>
       <circle r="15" fill={TEAM_FILL[teamId]} stroke="white" strokeWidth="2.5" />
       <text dy="0.35em" textAnchor="middle" fontSize="13" fontWeight="600" fill="white">
-        {number}
+        {trn(number)}
       </text>
+      {tiring && <circle data-tiring="" cx="11" cy="-11" r="5" fill={TIRING_FILL} stroke="white" strokeWidth="1.5" />}
     </g>
   );
 }
@@ -92,9 +104,10 @@ export function PitchSurface({ label, children }: { label: string; children: Rea
 
 /** Schematic 105 × 68 m pitch. Draws only the authoritative positions it is given. */
 export function Pitch({ view }: { view: PublicMatchView }) {
+  const trn = useT();
   const numbers = shirtNumbers(view.players);
   return (
-    <PitchSurface label="Pitch with 22 players in their fixture positions">
+    <PitchSurface label={trn("Pitch with 22 players in their fixture positions")}>
       {view.players.map((p) => (
         <PlayerDot
           key={p.id}

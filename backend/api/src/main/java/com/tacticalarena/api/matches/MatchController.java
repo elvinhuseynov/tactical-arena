@@ -1,8 +1,5 @@
 package com.tacticalarena.api.matches;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -44,8 +41,4 @@ public class MatchController {
         return matches.playReveal(request);
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ProblemDetail invalidSetup(IllegalArgumentException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
-    }
 }

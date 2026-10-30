@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -103,5 +104,29 @@ class MatchControllerTest {
         int end = key;
         while (Character.isDigit(replay.charAt(end))) end++;
         return Integer.parseInt(replay.substring(key, end));
+    }
+
+    private static String withBlueLineup(String lineup) {
+        return SETUP.replace("\"targeted\": {\"kind\": \"MARK_PLAYER\", \"playerId\": \"RED-COUNTER-10\"}},",
+                "\"targeted\": {\"kind\": \"MARK_PLAYER\", \"playerId\": \"RED-COUNTER-10\"}, \"lineup\": " + lineup + "},");
+    }
+
+    @Test
+    void aLineupSwapIsPlayedAndShownPublicly() throws Exception {
+        // 4-3-3 slots: 1 GK, 2-5 back four, 6-8 midfield, 9 W, 10 ST, 11 W. Swap the striker into the left-back slot.
+        String lineup = "[\"BLUE-POSSESSION-1\", \"BLUE-POSSESSION-10\", \"BLUE-POSSESSION-3\", \"BLUE-POSSESSION-4\", \"BLUE-POSSESSION-5\","
+                + " \"BLUE-POSSESSION-6\", \"BLUE-POSSESSION-7\", \"BLUE-POSSESSION-8\", \"BLUE-POSSESSION-9\", \"BLUE-POSSESSION-2\", \"BLUE-POSSESSION-11\"]";
+        mvc.perform(post("/api/matches").contentType(MediaType.APPLICATION_JSON).content(withBlueLineup(lineup)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kickoff.players[1].id").value("BLUE-POSSESSION-10"))
+                .andExpect(jsonPath("$.kickoff.players[1].naturalPosition").value("ST"))
+                .andExpect(jsonPath("$.kickoff.players[1].position").value(not("ST")));
+    }
+
+    @Test
+    void anInvalidLineupIsRefusedWithAReason() throws Exception {
+        mvc.perform(post("/api/matches").contentType(MediaType.APPLICATION_JSON).content(withBlueLineup("[\"BLUE-POSSESSION-1\"]")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("BLUE lineup must name all 11 players"));
     }
 }

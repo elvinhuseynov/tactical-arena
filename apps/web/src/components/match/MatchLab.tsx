@@ -1,12 +1,16 @@
 'use client';
 
+import type { UserMessage } from '@/i18n/core';
+
+import { errorMessage } from '@/lib/api';
+import { useT } from '@/i18n/provider';
 import { Box, Stack, Text } from '@chakra-ui/react';
 import type { MatchReplay, MatchSetup, PublicMatchView, RoundOrders, SideSetup } from '@tactical-arena/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { MatchViewer } from '@/components/match/MatchViewer';
 import { SetupPanel, type MatchMode } from '@/components/match/SetupPanel';
 import { Pitch } from '@/components/pitch/Pitch';
-import { parsePublicMatchView, playReveal, playRound, revealMatch, simulateMatch } from '@/lib/api';
+import { browserLocale, parsePublicMatchView, playReveal, playRound, revealMatch, simulateMatch } from '@/lib/api';
 
 const DEFAULT_TACTICS: SideSetup['tactics'] = {
   buildUp: 'MIXED', defensivePosture: 'MID', attackFocus: 'BALANCED', defensiveWidth: 'BALANCED', afterRegain: 'SECURE',
@@ -18,15 +22,20 @@ const DEFAULT_SETUP: MatchSetup = {
   red: { squad: 'COUNTER', formation: '4-4-2', controller: 'COUNTER', tactics: DEFAULT_TACTICS, targeted: { kind: 'NONE', playerId: null } },
 };
 
-/** A targeted order names an opposing player, so it no longer applies once that line-up changes. */
+/**
+ * A lineup names a side's own players, so it resets when its squad or formation changes (the players are different).
+ * A targeted order names an opposing player, so it no longer applies once that side's players or lineup change.
+ */
 function withValidTargets(prev: MatchSetup, next: MatchSetup): MatchSetup {
-  const changed = (a: SideSetup, b: SideSetup) => a.squad !== b.squad || a.formation !== b.formation;
+  const squadChanged = (a: SideSetup, b: SideSetup) => a.squad !== b.squad || a.formation !== b.formation;
+  const changed = (a: SideSetup, b: SideSetup) => squadChanged(a, b) || JSON.stringify(a.lineup) !== JSON.stringify(b.lineup);
   const none = { kind: 'NONE', playerId: null } as const;
-  return {
-    ...next,
-    blue: changed(prev.red, next.red) ? { ...next.blue, targeted: none } : next.blue,
-    red: changed(prev.blue, next.blue) ? { ...next.red, targeted: none } : next.red,
-  };
+  const side = (own: [SideSetup, SideSetup], other: [SideSetup, SideSetup]): SideSetup => ({
+    ...own[1],
+    lineup: squadChanged(own[0], own[1]) ? undefined : own[1].lineup,
+    targeted: changed(other[0], other[1]) ? none : own[1].targeted,
+  });
+  return { ...next, blue: side([prev.blue, next.blue], [prev.red, next.red]), red: side([prev.red, next.red], [prev.blue, next.blue]) };
 }
 
 /** Play mode: you are Blue, Red is a bot. */
@@ -44,12 +53,13 @@ type Match =
 
 /** Match setup, then the replay of the simulated match, or round-by-round play against a bot. */
 export function MatchLab() {
+  const trn = useT();
   const [setup, setSetup] = useState<MatchSetup>(DEFAULT_SETUP);
   const [mode, setMode] = useState<MatchMode>('watch');
   const [lineup, setLineup] = useState<PublicMatchView | null>(null);
   const [match, setMatch] = useState<Match | null>(null);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UserMessage | null>(null);
 
   const { blue, red } = setup;
   useEffect(() => {
@@ -57,13 +67,13 @@ export function MatchLab() {
     const params = new URLSearchParams({
       blueSquad: blue.squad, redSquad: red.squad, blueFormation: blue.formation, redFormation: red.formation,
     });
-    fetch(`/api/fixtures/demo?${params}`)
+    fetch(`/api/fixtures/demo?${params}`, { headers: { 'Accept-Language': browserLocale() } })
       .then(async (res) => {
         if (!res.ok) throw new Error(`API responded ${res.status}`);
         const view = parsePublicMatchView(await res.json());
         if (!cancelled) setLineup(view);
       })
-      .catch(() => !cancelled && setError('The match API is not reachable. Start it with `npm run api`.'));
+      .catch(() => !cancelled && setError("The match API is not reachable. Start it with `npm run api`."));
     return () => {
       cancelled = true;
     };
@@ -85,7 +95,7 @@ export function MatchLab() {
         setMatch({ mode, setup: snapshot, replay, orders: [first] });
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Simulation failed');
+      setError(errorMessage(e, 'Simulation failed'));
     } finally {
       setPending(false);
     }
@@ -102,7 +112,7 @@ export function MatchLab() {
       setMatch({ ...match, orders: all, replay: { ...match.replay, rounds: [...match.replay.rounds, r.round] } });
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'The round could not be played');
+      setError(errorMessage(e, 'The round could not be played'));
       return false;
     } finally {
       setPending(false);
@@ -124,6 +134,7 @@ export function MatchLab() {
           match.mode === 'play'
             ? {
                 orders: match.orders,
+                squad: match.setup.blue.squad,
                 opponents: match.replay.kickoff.players.filter((p) => p.teamId === 'RED'),
                 pending,
                 error,
@@ -156,9 +167,7 @@ export function MatchLab() {
       />
       {lineup && (
         <Stack gap="2">
-          <Text textStyle="caption" color="ink.secondary">
-            Line-ups at their formation positions
-          </Text>
+          <Text textStyle="caption" color="ink.secondary">{trn("Line-ups at their formation positions")}</Text>
           <Box rounded="card" overflow="hidden">
             <Pitch view={lineup} />
           </Box>

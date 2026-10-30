@@ -16,7 +16,8 @@
     "test:backend": "cd backend && ./gradlew build",
     "api": "cd backend && ./gradlew :api:bootRun",
     "match": "sh -c 'cd backend && ./gradlew -q :engine:run --args=\"$*\"' match",
-    "lab": "sh -c 'cd backend && ./gradlew -q :lab:run --args=\"$*\"' lab"
+    "lab": "sh -c 'cd backend && ./gradlew -q :lab:run --args=\"$*\"' lab",
+    "check:i18n": "node scripts/check-i18n.mjs"
   },
   "engines": {
     "node": ">=20.9.0"

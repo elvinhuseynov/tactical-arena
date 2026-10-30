@@ -46,6 +46,8 @@ export type PublicPlayer = {
   energy: number;
   goalkeeper: boolean;
   attributes: OutfieldAttributes | KeeperAttributes;
+  /** The position he was picked for; differs from `position` when a lineup moved him to another slot (D-089). */
+  naturalPosition: Position;
 };
 
 export type PublicMatchView = {
@@ -106,6 +108,8 @@ export type RoundSummary = {
     actorId: string;
     reasonCodes: string[];
     explanations: string[];
+    /** API presentation metadata. Keys and arguments allow language changes without rerunning the match. */
+    explanationMessages?: { key: string; values: string[] }[];
   }[];
 };
 
@@ -144,6 +148,8 @@ export type SideSetup = {
   tactics: TeamTactics;
   targeted: TargetedInput;
   policySeed?: number;
+  /** Player ids in formation-slot order, keeper first (D-089); omitted keeps everyone in his own slot. */
+  lineup?: string[];
 };
 export type MatchSetup = { seed: number; blue: SideSetup; red: SideSetup };
 
@@ -215,3 +221,11 @@ export type PlayRound = {
   roundIndex: number;
   round: MatchReplay['rounds'][number];
 };
+
+/* ---------- Planning preview (POST /api/tactics/preview, D-090) ---------- */
+
+/** Sample situations: your centre-back on the ball, the opponent on the ball in your half, or the ball just won in midfield. */
+export type ShapeScenario = 'BUILD_UP' | 'DEFENDING' | 'JUST_WON';
+export type ShapePreviewRequest = { squad: Archetype; formation: FormationLabel; tactics: TeamTactics; scenario: ShapeScenario };
+/** The engine's target spot for each of the 22 players (you are Blue; the opponent is a Balanced 4-3-3 on default orders). */
+export type ShapePreview = { scenario: ShapeScenario; ball: Point; players: { playerId: string; x: number; y: number }[] };

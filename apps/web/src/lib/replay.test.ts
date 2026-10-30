@@ -84,6 +84,16 @@ describe('cues and captions', () => {
     expect(liveCaption(cue, play, 120, players)).toBe('On the ball: #9 A. Striker (Blue)');
     expect(liveCaption(cue, { ...play, phase: 'GOAL_KICK', phaseTeam: 'RED' }, 120, players)).toBe('Goal kick to Red');
   });
+
+  it('narrates a player starting to tire, but never over a goal still on screen', () => {
+    // The fatigue cue at 101.0 s comes 0.7 s after the goal is shown, so the goal keeps the caption.
+    expect(latestCue(timeline, 102)?.event.id).toBe('g1');
+    const alone = buildTimeline(replayOf([frame(0, 5000), frame(4000, 5000)],
+      [{ ...event('f2', 200, 'FATIGUE', 'BLUE'), evidence: { energy: 3820 } }], [{ ds: 2000, eventId: 'f2' }]));
+    const cue = latestCue(alone, 201);
+    expect(cue?.event.id).toBe('f2');
+    expect(liveCaption(cue, sampleAt(alone, 201), 201, players)).toBe('#9 A. Striker is tiring (38% energy)');
+  });
 });
 
 describe('token layout', () => {

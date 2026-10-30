@@ -66,3 +66,7 @@ npm run dev                                 # Next.js on :3000 → open /match (
 CLI options: `--seed`, `--blue-squad`/`--red-squad` (`BALANCED|POSSESSION|COUNTER`), `--blue-formation`/`--red-formation` (`4-3-3|4-4-2|4-2-3-1`), `--blue-tactics`/`--red-tactics` as `buildUp,posture,focus,width,regain` (e.g. `DIRECT,HIGH,LEFT,NARROW,COUNTER`), `--blue-policy`/`--red-policy` (`PASSIVE|RANDOM|REACTIVE|COUNTER|STATIC:<tactics>`), `--blue-policy-seed`/`--red-policy-seed`, `--trace N`. Any row of a batch `games.csv` can be replayed exactly with these options.
 
 The engine's behaviour, calibration snapshot, simplifications and proposed mechanics are recorded in [DECISIONS.md](DECISIONS.md). Week 3 findings are in [reports/week3/WEEK3_REPORT.md](reports/week3/WEEK3_REPORT.md); the latest balance iteration and open defects are in [reports/week4/ITERATION_4_BALANCE_0.6.1.md](reports/week4/ITERATION_4_BALANCE_0.6.1.md). The match output is **not** validated football realism.
+
+## Languages
+
+Use the header selector for English, Azerbaijani, Turkish or Russian. The choice persists and applies to setup, tactical guidance, replays, analysis and backend messages. See [the i18n guide](docs/I18N.md) for catalogs, API negotiation and adding new messages. Verify translation coverage with `npm run check:i18n`.

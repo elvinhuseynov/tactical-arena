@@ -1,19 +1,29 @@
 'use client';
 
-import { Box, Button, Grid, HStack, SegmentGroup, Stack, Tabs, Text, chakra } from '@chakra-ui/react';
-import type { MatchReplay, PublicPlayer, RoundOrders, TacticalReveal } from '@tactical-arena/contracts';
-import { memo, useEffect, useMemo, useState, type ComponentProps } from 'react';
+import type { UserMessage } from '@/i18n/core';
+
+import { errorMessage } from '@/lib/api';
+import { useT } from '@/i18n/provider';
+import { Box, Button, Grid, HStack, NativeSelect, SegmentGroup, Stack, Tabs, Text, chakra } from '@chakra-ui/react';
+import type { Archetype, MatchReplay, PublicPlayer, RoundOrders, TacticalReveal } from '@tactical-arena/contracts';
+import { memo, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { KeyMoments } from '@/components/match/KeyMoments';
+import { MatchAnalysis } from '@/components/match/MatchAnalysis';
 import { OrdersPanel } from '@/components/match/OrdersPanel';
+import { PlayersPanel } from '@/components/match/PlayersPanel';
+import { overlayGeometry, type OverlayToggles } from '@/components/match/ReplayOverlays';
+import { TurningPoints } from '@/components/match/TurningPoints';
+import { framePositions, keyframeAt } from '@/lib/analysis';
 import { MatchPitch } from '@/components/match/MatchPitch';
-import { RevealPanel } from '@/components/match/RevealPanel';
 import { StatsTable } from '@/components/match/StatsTable';
 import { shirtNumbers } from '@/components/pitch/Pitch';
+import { energyAt, energyTrack, fatigueNotes, readingTimes, type PlayerEnergy } from '@/lib/fatigue';
 import { CAPTION_SECONDS, liveCaption, phaseLabel, TEAM_NAME, type PlayerLookup } from '@/lib/matchText';
 import {
   buildTimeline, clock, flightsAt, frameIndexAt, latestCue, roundIndexAt, sampleAt, scoreAt, sumStats,
   type Cue, type Sample,
 } from '@/lib/replay';
+import { turningPoints } from '@/lib/turningPoints';
 
 /** Simulated seconds per real second. 10× plays a nine-minute round in 54 s; 3× is for following single moves. */
 const SPEEDS = [3, 10, 30, 60, 120] as const;
@@ -21,6 +31,16 @@ const HALF_TIME = 2700;
 
 const MemoKeyMoments = memo(KeyMoments);
 const MemoStatsTable = memo(StatsTable);
+const MemoPlayersPanel = memo(PlayersPanel);
+const MemoTurningPoints = memo(TurningPoints);
+
+type JumpKind = 'goals' | 'shots' | 'turnovers' | 'turning';
+const JUMPS: { value: JumpKind; label: string }[] = [
+  { value: 'goals', label: 'Goals' }, { value: 'shots', label: 'Shots' }, { value: 'turnovers', label: 'Ball won' },
+  { value: 'turning', label: 'Turning points' },
+];
+/** Seconds of lead-up shown before the moment jumped to. */
+const LEAD = 3;
 
 const Range = chakra('input');
 
@@ -49,17 +69,18 @@ function PlayIcon({ playing }: { playing: boolean }) {
  * note the seed and setup, then scrub to the clock shown here.
  */
 function DebugOverlay({ t, frame, sample, cue }: { t: number; frame: number; sample: Sample; cue: Cue | null }) {
+  const trn = useT();
   const rows = [
-    `t ${clock(t)}.${Math.floor((t % 1) * 10)} · frame #${frame}`,
-    `phase ${sample.phase}${sample.phaseTeam ? ` (${sample.phaseTeam})` : ''}`,
-    `ball ${sample.ballState} at ${Math.round(sample.ball.x)}, ${Math.round(sample.ball.y)}`,
-    `holder ${sample.holderId ?? '—'}`,
-    `last event ${cue ? `${cue.event.id} ${cue.event.type} @ ${clock(cue.at)}` : '—'}`,
+    trn("t {0}.{1} · frame #{2}", [clock(t), Math.floor((t % 1) * 10), frame]),
+    trn("phase {0}{1}", [sample.phase, sample.phaseTeam ? ` (${sample.phaseTeam})` : '']),
+    trn("ball {0} at {1}, {2}", [sample.ballState, Math.round(sample.ball.x), Math.round(sample.ball.y)]),
+    trn("holder {0}", [sample.holderId ?? '—']),
+    trn("last event {0}", [cue ? `${cue.event.id} ${cue.event.type} @ ${clock(cue.at)}` : '—']),
   ];
   return (
     <Box px="3" py="2" rounded="lg" bg="blackAlpha.800" color="white" fontFamily="mono" fontSize="11px" lineHeight="1.5">
       {rows.map((r) => (
-        <Text key={r}>{r}</Text>
+        <Text key={r}>{trn(r)}</Text>
       ))}
     </Box>
   );
@@ -72,9 +93,11 @@ function prefersReducedMotion(): boolean {
 /** Round-by-round play (D-078): your orders so far, and how to play the next round. */
 export type PlayControls = {
   orders: RoundOrders[];
+  /** Your squad, for the shape preview. */
+  squad: Archetype;
   opponents: PublicPlayer[];
   pending: boolean;
-  error: string | null;
+  error: UserMessage | null;
   submit: (orders: RoundOrders) => Promise<boolean>;
 };
 
@@ -89,6 +112,7 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
   play?: PlayControls;
   onNewMatch: () => void;
 }) {
+  const trn = useT();
   const timeline = useMemo(() => buildTimeline(replay), [replay]);
   const players = replay.kickoff.players;
   const numbers = useMemo(() => shirtNumbers(players), [players]);
@@ -99,13 +123,19 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
   const keyEvents = useMemo(() => replay.rounds.flatMap((r) => r.summary.keyEvents), [replay]);
   /** Key moments appear when the broadcast shows them, not when the engine resolved them. */
   const cueTime = useMemo(() => new Map(timeline.cues.map((c) => [c.event.id, c.at])), [timeline]);
+  const track = useMemo(() => energyTrack(replay, cueTime, trn), [replay, cueTime, trn]);
+  const readings = useMemo(() => readingTimes(track, trn), [track, trn]);
+  const notes = useMemo(() => fatigueNotes(replay, cueTime, lookup, trn), [replay, cueTime, lookup, trn]);
 
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(() => !prefersReducedMotion());
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(10);
   const [reveal, setReveal] = useState<TacticalReveal | null>(null);
-  const [revealError, setRevealError] = useState<string | null>(null);
+  const [revealError, setRevealError] = useState<UserMessage | null>(null);
   const [debug, setDebug] = useState(false);
+  const [keyframesOnly, setKeyframesOnly] = useState(false);
+  const [toggles, setToggles] = useState<OverlayToggles>({ shape: false, lines: false, numbers: false });
+  const [jump, setJump] = useState<JumpKind>('goals');
 
   const end = timeline.end;
   const atEnd = t >= end;
@@ -113,6 +143,12 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
   const complete = replay.rounds.length === 10;
   const awaitingOrders = play !== undefined && atEnd && !complete;
   const fullTime = atEnd && complete;
+  /** The reveal is fetched only once full time is reached; after that it stays open even when the replay is rewound. */
+  const revealed = complete && reveal !== null;
+  const allTurning = useMemo(
+    () => turningPoints(replay, timeline, cueTime, players, lookup, revealed ? reveal : null, trn),
+    [replay, timeline, cueTime, players, lookup, revealed, reveal, trn],
+  );
 
   useEffect(() => {
     if (!running) return;
@@ -133,7 +169,7 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
     let cancelled = false;
     fetchReveal()
       .then((r) => !cancelled && setReveal(r))
-      .catch((e: unknown) => !cancelled && setRevealError(e instanceof Error ? e.message : 'Reveal failed'));
+      .catch((e: unknown) => !cancelled && setRevealError(errorMessage(e, 'Reveal failed')));
     return () => {
       cancelled = true;
     };
@@ -143,22 +179,66 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
     if (await play?.submit(orders)) setPlaying(true);
   }
 
-  const sample = sampleAt(timeline, t);
+  const sample = sampleAt(timeline, t, !keyframesOnly);
+  const keyframe = keyframeAt(timeline, t);
   const flights = flightsAt(timeline.flights, t);
   const cue = latestCue(timeline, t);
-  const caption = liveCaption(cue, sample, t, lookup);
+  const caption = liveCaption(cue, sample, t, lookup, trn);
   const fresh = cue !== null && t - cue.at <= CAPTION_SECONDS;
   const score = scoreAt(timeline.cues, t);
-  const stoppage = phaseLabel(sample.phase);
+  const stoppage = phaseLabel(sample.phase, trn);
   const roundIndex = roundIndexAt(replay, t);
   const round = replay.rounds[roundIndex].summary;
   const completed = replay.rounds.filter((r) => r.summary.toSecond <= t).length;
   const stats = useMemo(() => sumStats(replay.rounds.slice(0, completed).map((r) => r.summary)), [replay, completed]);
   const visibleKeyCount = keyEvents.filter((k) => (cueTime.get(k.eventId) ?? k.second) <= t).length;
   const visibleKeyEvents = useMemo(() => keyEvents.slice(0, visibleKeyCount), [keyEvents, visibleKeyCount]);
-  const phase = fullTime ? 'Full time' : t < HALF_TIME ? 'First half' : t === HALF_TIME && awaitingOrders ? 'Half time' : 'Second half';
+  const visibleNoteCount = notes.filter((n) => n.at <= t).length;
+  const visibleNotes = useMemo(() => notes.slice(0, visibleNoteCount), [notes, visibleNoteCount]);
+  /** Energy only changes at a recorded reading, so it is recomputed per reading rather than per animation frame. */
+  const readingAt = readings[frameIndexAt(readings, t)] ?? 0;
+  const energy = useMemo(() => {
+    const map = new Map(players.map((p) => [p.id, energyAt(track, p.id, readingAt, trn)]));
+    return (id: string): PlayerEnergy => map.get(id) ?? energyAt(track, id, readingAt, trn);
+  }, [players, track, readingAt, trn]);
+  const opponentsNow = useMemo(
+    () => play?.opponents.map((p) => ({ ...p, energy: energy(p.id).energy })) ?? [],
+    [play?.opponents, energy],
+  );
+  const phase = fullTime ? trn("Full time") : t < HALF_TIME ? trn("First half") : t === HALF_TIME && awaitingOrders ? trn("Half time") : trn("Second half");
 
   const seek = (second: number) => setT(Math.max(0, Math.min(end, second)));
+  const visibleTurningCount = allTurning.filter((p) => p.at <= t).length;
+  const visibleTurning = useMemo(() => allTurning.slice(0, visibleTurningCount), [allTurning, visibleTurningCount]);
+  /** Overlays read the latest recorded keyframe, never interpolated positions. */
+  const recorded = useMemo(() => framePositions(timeline, keyframe.index), [timeline, keyframe.index]);
+  const anyOverlay = toggles.shape || toggles.lines || toggles.numbers;
+  const recordedFrame = timeline.frames[keyframe.index];
+  const holderTeam = recordedFrame?.holderId ? players.find((p) => p.id === recordedFrame.holderId)?.teamId ?? null : null;
+  const geometry = useMemo(
+    () => (anyOverlay && recordedFrame ? overlayGeometry(recorded, players, recordedFrame.ball, holderTeam) : null),
+    [anyOverlay, recorded, players, recordedFrame, holderTeam],
+  );
+  /** Clock times worth jumping to, by kind. */
+  const jumpTimes = useMemo(() => {
+    const of = (types: string[]) => timeline.cues.filter((c) => types.includes(c.event.type)).map((c) => c.at);
+    return {
+      goals: of(['GOAL']), shots: of(['SHOT']), turnovers: of(['INTERCEPTION', 'TURNOVER']), turning: allTurning.map((p) => p.at),
+    } satisfies Record<JumpKind, number[]>;
+  }, [timeline, allTurning]);
+  const nextTarget = jumpTimes[jump].find((at) => at - LEAD > t + 0.25);
+  const prevTarget = [...jumpTimes[jump]].reverse().find((at) => at - LEAD < t - 0.25);
+  const markers = useMemo(
+    () => [...jumpTimes.goals.map((at) => ({ at, goal: true })), ...allTurning.filter((p) => p.kind !== 'GOAL').map((p) => ({ at: p.at, goal: false }))],
+    [jumpTimes, allTurning],
+  );
+  const pitchRef = useRef<HTMLDivElement>(null);
+  /** From the analysis: rewind and bring the pitch into view. */
+  const watch = (second: number) => {
+    seek(second);
+    setPlaying(true);
+    pitchRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  };
 
   return (
     <Stack gap="5">
@@ -166,7 +246,7 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
         <HStack gap={{ base: 4, md: 8 }} justify="center" w="full">
           <HStack gap="2" flex="1" justify="end">
             <Box w="3" h="3" rounded="full" bg="team.blue" />
-            <Text textStyle="title">{TEAM_NAME.BLUE}</Text>
+            <Text textStyle="title">{trn(TEAM_NAME.BLUE)}</Text>
           </HStack>
           <Text
             fontSize={{ base: '2.5rem', md: '3.25rem' }}
@@ -176,22 +256,28 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
             fontVariantNumeric="tabular-nums"
             aria-live="polite"
           >
-            {score.blue} : {score.red}
+            {trn(score.blue)} : {trn(score.red)}
           </Text>
           <HStack gap="2" flex="1">
-            <Text textStyle="title">{TEAM_NAME.RED}</Text>
+            <Text textStyle="title">{trn(TEAM_NAME.RED)}</Text>
             <Box w="3" h="3" rounded="full" bg="team.red" />
           </HStack>
         </HStack>
-        <Text textStyle="caption" color="ink.secondary" fontVariantNumeric="tabular-nums">
-          {clock(t)} · {phase} · Round {roundIndex + 1} of 10 ({round.fromSecond / 60}′–{round.toSecond / 60}′)
-        </Text>
+        <Text textStyle="caption" color="ink.secondary" fontVariantNumeric="tabular-nums">{trn("{0} · {1} · Round {2} of 10 ({3}′–{4}′){5}", [clock(t), phase, roundIndex + 1, round.fromSecond / 60, round.toSecond / 60, play && !fullTime ? trn(" · both sides’ orders for this round were sealed before it kicked off") : ''])}</Text>
       </Card>
 
       <Grid templateColumns={{ base: '1fr', lg: 'minmax(0, 2fr) minmax(0, 1fr)' }} gap="5" alignItems="start">
         <Stack gap="3" minW="0">
-          <Box rounded="card" overflow="hidden" position="relative">
-            <MatchPitch players={players} numbers={numbers} sample={sample} flights={flights} t={t} />
+          <Box ref={pitchRef} rounded="card" overflow="hidden" position="relative" scrollMarginTop="4">
+            <MatchPitch
+              players={players}
+              numbers={numbers}
+              sample={sample}
+              flights={flights}
+              t={t}
+              energy={energy}
+              overlays={geometry && recordedFrame ? { geometry, ball: recordedFrame.ball, toggles } : undefined}
+            />
             {stoppage && sample.phaseTeam && (
               <HStack
                 position="absolute"
@@ -208,13 +294,21 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
                 pointerEvents="none"
               >
                 <Box w="2" h="2" rounded="full" bg={sample.phaseTeam === 'BLUE' ? 'team.blue' : 'team.red'} />
-                <Text>{stoppage}</Text>
+                <Text>{trn(stoppage)}</Text>
               </HStack>
             )}
           </Box>
           {debug && <DebugOverlay t={t} frame={frameIndexAt(timeline.times, t)} sample={sample} cue={cue} />}
           <Text textStyle="caption" color="ink.secondary" minH="5" truncate aria-live="off">
-            {fresh && cue ? `${clock(cue.at)}  ${caption}` : caption}
+            {trn(fresh && cue ? `${clock(cue.at)}  ${caption}` : caption)}
+          </Text>
+          <Text textStyle="caption" color="ink.secondary" fontSize="11px" data-testid="keyframe-badge">
+            {trn(keyframesOnly
+              ? trn("Keyframes only: the frame recorded at {0}", [clock(keyframe.at)])
+              : keyframe.between
+                ? trn("Between recorded keyframes ({0} s after one); movement is interpolated", [keyframe.since.toFixed(1)])
+                : trn("Recorded keyframe at {0}", [clock(keyframe.at)]))}
+            {trn(anyOverlay ? trn(" · overlays from the keyframe at {0}", [clock(keyframe.at)]) : '')}
           </Text>
 
           {awaitingOrders && play && (
@@ -222,7 +316,11 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
               key={replay.rounds.length}
               nextRound={replay.rounds.length}
               lastOrders={play.orders[play.orders.length - 1]}
-              opponents={play.opponents}
+              squad={play.squad}
+              opponents={opponentsNow}
+              players={players}
+              numbers={numbers}
+              energy={energy}
               pending={play.pending}
               error={play.error}
               onLock={lockOrders}
@@ -232,7 +330,7 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
           <Card gap="3">
             <HStack gap="3">
               <Button
-                aria-label={running ? 'Pause' : atEnd ? 'Replay from kick-off' : 'Play'}
+                aria-label={running ? trn("Pause") : atEnd ? trn("Replay from kick-off") : trn("Play")}
                 size="sm"
                 rounded="full"
                 bg="accent"
@@ -249,20 +347,27 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
                 }}
               >
                 <PlayIcon playing={running} />
-                {running ? 'Pause' : atEnd ? 'Replay' : 'Play'}
+                {trn(running ? trn("Pause") : atEnd ? trn("Replay") : trn("Play"))}
               </Button>
+              <Box position="relative" flex="1" minW="0">
+              <Box position="absolute" left="0" right="0" top="-1.5" h="1.5" pointerEvents="none" aria-hidden="true">
+                {markers.filter((m) => m.at <= t).map((m, i) => (
+                  <Box key={`${i}-${m.at}`} position="absolute" top="0" w={m.goal ? '1.5' : '1'} h={m.goal ? '1.5' : '1'} rounded="full"
+                    bg={m.goal ? 'accent' : 'orange.500'} style={{ left: `calc(${(100 * m.at) / Math.max(1, end)}% - 3px)` }} />
+                ))}
+              </Box>
               <Range
                 type="range"
-                aria-label="Match clock"
+                aria-label={trn("Match clock")}
                 min={0}
                 max={end}
                 step={1}
                 value={Math.floor(t)}
                 onChange={(e) => seek(Number(e.currentTarget.value))}
-                flex="1"
-                minW="0"
+                w="full"
                 style={{ accentColor: 'var(--chakra-colors-accent)' }}
               />
+              </Box>
               <Text textStyle="caption" fontFamily="mono" color="ink.secondary" display={{ base: 'none', sm: 'block' }}>
                 {clock(t)}
               </Text>
@@ -276,12 +381,34 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
                   variant={i === roundIndex ? 'solid' : 'ghost'}
                   className="pressable"
                   onClick={() => seek(r.summary.fromSecond)}
-                  aria-label={`Round ${i + 1}, from ${r.summary.fromSecond / 60} minutes`}
+                  aria-label={trn("Round {0}, from {1} minutes", [i + 1, r.summary.fromSecond / 60])}
                   fontVariantNumeric="tabular-nums"
                 >
-                  {r.summary.fromSecond / 60}′
+                  {trn(r.summary.fromSecond / 60)}′
                 </Button>
               ))}
+            </HStack>
+            <HStack gap="2" wrap="wrap">
+              <NativeSelect.Root size="xs" width="auto">
+                <NativeSelect.Field aria-label={trn("Jump between")} value={jump} onChange={(e) => setJump(e.currentTarget.value as JumpKind)} rounded="full">
+                  {JUMPS.map((j) => <option key={j.value} value={j.value}>{trn(j.label)}</option>)}
+                </NativeSelect.Field>
+                <NativeSelect.Indicator />
+              </NativeSelect.Root>
+              <Button size="xs" variant="outline" rounded="full" className="pressable" disabled={prevTarget === undefined}
+                onClick={() => prevTarget !== undefined && seek(prevTarget - LEAD)}>{trn("← Previous")}</Button>
+              <Button size="xs" variant="outline" rounded="full" className="pressable" disabled={nextTarget === undefined}
+                onClick={() => nextTarget !== undefined && seek(nextTarget - LEAD)}>{trn("Next →")}</Button>
+              <HStack gap="1" wrap="wrap" role="group" aria-label={trn("Tactical overlays")} ml={{ base: 0, md: 'auto' }}>
+                {([['shape', trn("Team shape")], ['lines', trn("Lines")], ['numbers', trn("Numbers near ball")]] as [keyof OverlayToggles, string][]).map(([k, label]) => (
+                  <Button key={k} size="xs" rounded="full" variant={toggles[k] ? 'subtle' : 'ghost'} aria-pressed={toggles[k]} className="pressable"
+                    onClick={() => setToggles({ ...toggles, [k]: !toggles[k] })}>
+                    {trn(label)}
+                  </Button>
+                ))}
+                <Button size="xs" rounded="full" variant={keyframesOnly ? 'subtle' : 'ghost'} aria-pressed={keyframesOnly} className="pressable"
+                  onClick={() => setKeyframesOnly(!keyframesOnly)}>{trn("Keyframes only")}</Button>
+              </HStack>
             </HStack>
             <HStack justify="space-between" gap="3" wrap="wrap">
               <SegmentGroup.Root
@@ -298,7 +425,7 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
               <HStack gap="2">
                 {!atEnd && (
                   <Button size="xs" variant="outline" rounded="full" className="pressable" onClick={() => seek(end)}>
-                    {complete ? 'Skip to full time' : 'Skip to end of round'}
+                    {trn(complete ? trn("Skip to full time") : trn("Skip to end of round"))}
                   </Button>
                 )}
                 <Button
@@ -308,32 +435,32 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
                   className="pressable"
                   aria-pressed={debug}
                   onClick={() => setDebug(!debug)}
-                >
-                  Debug
-                </Button>
-                <Button size="xs" variant="ghost" rounded="full" className="pressable" onClick={onNewMatch}>
-                  New match
-                </Button>
+                >{trn("Debug")}</Button>
+                <Button size="xs" variant="ghost" rounded="full" className="pressable" onClick={onNewMatch}>{trn("New match")}</Button>
               </HStack>
             </HStack>
           </Card>
         </Stack>
 
         <Card minW="0">
-          <Tabs.Root defaultValue="moments" variant="enclosed" size="sm" fitted>
-            <Tabs.List rounded="full">
-              <Tabs.Trigger value="moments" rounded="full">
-                Key moments
-              </Tabs.Trigger>
-              <Tabs.Trigger value="stats" rounded="full">
-                Stats
-              </Tabs.Trigger>
+          <Tabs.Root defaultValue="moments" variant="enclosed" size="sm">
+            <Tabs.List rounded="full" overflowX="auto" overflowY="hidden" maxW="full">
+              <Tabs.Trigger value="moments" rounded="full" px="2" whiteSpace="nowrap">{trn("Key moments")}</Tabs.Trigger>
+              <Tabs.Trigger value="turning" rounded="full" px="2" whiteSpace="nowrap">{trn("Turning points")}</Tabs.Trigger>
+              <Tabs.Trigger value="stats" rounded="full" px="2" whiteSpace="nowrap">{trn("Stats")}</Tabs.Trigger>
+              <Tabs.Trigger value="players" rounded="full" px="2" whiteSpace="nowrap">{trn("Players")}</Tabs.Trigger>
             </Tabs.List>
             <Tabs.Content value="moments" maxH={{ base: '360px', lg: '560px' }} overflowY="auto" overscrollBehavior="contain">
-              <MemoKeyMoments events={visibleKeyEvents} players={lookup} onSeek={seek} />
+              <MemoKeyMoments events={visibleKeyEvents} notes={visibleNotes} players={lookup} onSeek={seek} />
+            </Tabs.Content>
+            <Tabs.Content value="turning" maxH={{ base: '420px', lg: '560px' }} overflowY="auto" overscrollBehavior="contain">
+              <MemoTurningPoints points={visibleTurning} sealed={!revealed} onSeek={seek} />
             </Tabs.Content>
             <Tabs.Content value="stats">
               <MemoStatsTable stats={stats} rounds={completed} />
+            </Tabs.Content>
+            <Tabs.Content value="players" maxH={{ base: '420px', lg: '560px' }} overflowY="auto" overscrollBehavior="contain">
+              <MemoPlayersPanel players={players} numbers={numbers} energy={energy} />
             </Tabs.Content>
           </Tabs.Root>
         </Card>
@@ -341,30 +468,37 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch }: {
 
       <Card>
         <Stack gap="1">
-          <Text textStyle="title">Tactical reveal</Text>
+          <Text textStyle="title">{trn(revealed ? trn("Match analysis") : trn("Tactical reveal"))}</Text>
           <Text textStyle="caption" color="ink.secondary">
-            {fullTime
-              ? 'Both managers’ orders for every round. Changes from the previous round are highlighted.'
-              : 'Both plans stay sealed until full time.'}
+            {trn(revealed
+              ? 'Recorded facts first; any interpretation is labelled “Possible reading”. Both managers’ orders are now revealed.'
+              : trn("Both plans stay sealed until full time."))}
           </Text>
         </Stack>
-        {fullTime && reveal && <RevealPanel reveal={reveal} players={lookup} />}
+        {revealed && reveal && (
+          <MatchAnalysis
+            replay={replay}
+            reveal={reveal}
+            players={players}
+            lookup={lookup}
+            numbers={numbers}
+            energy={energy}
+            notes={notes}
+            cueTime={cueTime}
+            onSeek={watch}
+          />
+        )}
         {fullTime && !reveal && !revealError && (
-          <Text textStyle="caption" color="ink.secondary">
-            Opening the envelopes…
-          </Text>
+          <Text textStyle="caption" color="ink.secondary">{trn("Opening the envelopes…")}</Text>
         )}
         {revealError && (
           <Text textStyle="caption" color="red.500" role="alert">
-            {revealError}
+            {trn(revealError)}
           </Text>
         )}
       </Card>
 
-      <Text textStyle="caption" color="ink.secondary" textAlign="center">
-        Seed {replay.seed} · engine {replay.engineVersion} · {replay.balanceVersion}. Movement comes from the engine’s
-        broadcast track; every line is a recorded pass, carry or shot. Tokens are nudged apart only to stay readable.
-      </Text>
+      <Text textStyle="caption" color="ink.secondary" textAlign="center">{trn('Seed {0} · engine {1} · {2}. Movement comes from the engine’s broadcast track; every line is a recorded pass, carry or shot. Tokens are nudged apart only to stay readable.', [replay.seed, replay.engineVersion, replay.balanceVersion])}</Text>
     </Stack>
   );
 }
