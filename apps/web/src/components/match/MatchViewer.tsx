@@ -311,7 +311,7 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
             )}
           </Box>
           {debug && <DebugOverlay t={t} frame={frameIndexAt(timeline.times, t)} sample={sample} cue={cue} />}
-          <Text textStyle="caption" color="ink.secondary" minH="5" truncate aria-live="off">
+          <Text textStyle="caption" color="ink.secondary" minH="5" lineClamp={2} aria-live="off">
             {trn(fresh && cue ? `${clock(cue.at)}  ${caption}` : caption)}
           </Text>
           <Text textStyle="caption" color="ink.secondary" fontSize="11px" data-testid="keyframe-badge">
@@ -458,11 +458,12 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
 
         <Card minW="0">
           <Tabs.Root defaultValue="moments" variant="enclosed" size="sm">
-            <Tabs.List rounded="full" overflowX="auto" overflowY="hidden" maxW="full">
-              <Tabs.Trigger value="moments" rounded="full" px="2" whiteSpace="nowrap">{trn("Key moments")}</Tabs.Trigger>
-              <Tabs.Trigger value="turning" rounded="full" px="2" whiteSpace="nowrap">{trn("Turning points")}</Tabs.Trigger>
-              <Tabs.Trigger value="stats" rounded="full" px="2" whiteSpace="nowrap">{trn("Stats")}</Tabs.Trigger>
-              <Tabs.Trigger value="players" rounded="full" px="2" whiteSpace="nowrap">{trn("Players")}</Tabs.Trigger>
+            {/* Translated labels can be twice as long as English: the tabs wrap onto a second row instead of overlapping. */}
+            <Tabs.List rounded="2xl" flexWrap="wrap" maxW="full">
+              <Tabs.Trigger value="moments" rounded="full" px="3" whiteSpace="nowrap" flex="1 0 auto">{trn("Key moments")}</Tabs.Trigger>
+              <Tabs.Trigger value="turning" rounded="full" px="3" whiteSpace="nowrap" flex="1 0 auto">{trn("Turning points")}</Tabs.Trigger>
+              <Tabs.Trigger value="stats" rounded="full" px="3" whiteSpace="nowrap" flex="1 0 auto">{trn("Stats")}</Tabs.Trigger>
+              <Tabs.Trigger value="players" rounded="full" px="3" whiteSpace="nowrap" flex="1 0 auto">{trn("Players")}</Tabs.Trigger>
             </Tabs.List>
             <Tabs.Content value="moments" maxH={{ base: '360px', lg: '560px' }} overflowY="auto" overscrollBehavior="contain">
               <MemoKeyMoments events={visibleKeyEvents} notes={visibleNotes} players={lookup} onSeek={seek} />

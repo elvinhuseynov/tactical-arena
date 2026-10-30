@@ -18,7 +18,6 @@ export function OrderChoice<K extends keyof TeamTactics>({ guide, value, onChang
   const trn = useT();
   const detailsId = useId();
   const chosen = guide.options.find((o) => o.value === value) ?? guide.options[0];
-  const columns = guide.options.length === 4 ? { base: 2, md: 4 } : { base: 1, sm: 3 };
   return (
     <RadioCard.Root
       value={value}
@@ -30,6 +29,7 @@ export function OrderChoice<K extends keyof TeamTactics>({ guide, value, onChang
       variant="outline"
       colorPalette="blue"
       aria-describedby={detailsId}
+      css={{ '& [data-part=item-text], & [data-part=item-description]': { overflowWrap: 'anywhere', hyphens: 'auto' } }}
     >
       <Stack gap="2">
         <Stack gap="0">
@@ -40,7 +40,8 @@ export function OrderChoice<K extends keyof TeamTactics>({ guide, value, onChang
             {trn(guide.question)}
           </Text>
         </Stack>
-        <SimpleGrid columns={columns} gap="2">
+        {/* As many columns as fit at about 8 rem each, so long translated labels never squeeze a card. */}
+        <SimpleGrid minChildWidth="8rem" gap="2">
           {guide.options.map((o) => (
             <RadioCard.Item key={o.value} value={o.value} rounded="xl" className="pressable">
               <RadioCard.ItemHiddenInput />

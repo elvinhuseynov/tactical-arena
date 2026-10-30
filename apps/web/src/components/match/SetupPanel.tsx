@@ -15,6 +15,7 @@ import { ShapePreviewPitch } from '@/components/match/ShapePreviewPitch';
 import { applyLineup, pool } from '@/lib/lineup';
 import { ORDER_GUIDE, type OrderGuide } from '@/lib/orderGuide';
 import { playerOptionLabel } from '@/lib/ratings';
+import { fluidSegments } from '@/components/ui/fluidSegments';
 
 /** Watch a whole simulated match, or play it round by round against a bot (you are Blue). */
 export type MatchMode = 'watch' | 'play' | 'friend';
@@ -188,7 +189,7 @@ export function ModeSwitch({ mode, onModeChange }: { mode: MatchMode; onModeChan
   const trn = useT();
   return (
     <Stack gap="2">
-      <SegmentGroup.Root size="sm" alignSelf="start" value={mode}
+      <SegmentGroup.Root size="sm" alignSelf="start" value={mode} {...fluidSegments('sm')}
         onValueChange={(e) => onModeChange(e.value === 'play' || e.value === 'friend' ? e.value : 'watch')}>
         <SegmentGroup.Indicator />
         <SegmentGroup.Items items={[

@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { Ball, PitchSurface, PlayerToken } from '@/components/pitch/Pitch';
 import { previewShape } from '@/lib/api';
 import { toSvg } from '@/lib/pitchGeometry';
+import { fluidSegments } from '@/components/ui/fluidSegments';
 
 const SCENARIOS: { value: ShapeScenario; label: string; caption: string }[] = [
   { value: 'BUILD_UP', label: 'Building up', caption: 'Your centre-back has the ball 20 m from your goal.' },
@@ -48,7 +49,7 @@ export function ShapePreviewPitch({ squad, formation, tactics }: { squad: Archet
     <Stack gap="2">
       <HStack justify="space-between" gap="2" wrap="wrap">
         <Text textStyle="caption" fontWeight="600">{trn("Shape preview")}</Text>
-        <SegmentGroup.Root size="xs" value={scenario}
+        <SegmentGroup.Root size="xs" value={scenario} {...fluidSegments('xs')}
           onValueChange={(e) => setScenario(SCENARIOS.find((s) => s.value === e.value)?.value ?? 'DEFENDING')}>
           <SegmentGroup.Indicator />
           <SegmentGroup.Items items={SCENARIOS.map((s) => ({ value: s.value, label: trn(s.label) }))} />

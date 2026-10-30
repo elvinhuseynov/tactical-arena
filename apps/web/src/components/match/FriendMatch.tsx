@@ -19,6 +19,7 @@ import type { PlayerEnergy } from '@/lib/fatigue';
 import { store, useInviteCode, useStored } from '@/lib/browserState';
 import { pool } from '@/lib/lineup';
 import { SQUADS, TEAM_NAME } from '@/lib/matchText';
+import { fluidSegments } from '@/components/ui/fluidSegments';
 
 const SEAT_KEY = 'ta-room-seat';
 const NAME_KEY = 'ta-manager-name';
@@ -106,7 +107,7 @@ function Lobby({ mode, onModeChange, initialCode, initialName, onSeat }: {
     <Stack gap="5">
       <ModeSwitch mode={mode} onModeChange={onModeChange} />
       <Stack gap="4" p={{ base: 4, md: 5 }} bg="surface.card" rounded="card" borderWidth="1px" borderColor="hairline" maxW="2xl">
-        <SegmentGroup.Root size="sm" alignSelf="start" value={role} onValueChange={(e) => {
+        <SegmentGroup.Root size="sm" alignSelf="start" value={role} {...fluidSegments('sm')} onValueChange={(e) => {
           setRole(e.value === 'join' ? 'join' : 'create');
           setLineup(undefined);
         }}>

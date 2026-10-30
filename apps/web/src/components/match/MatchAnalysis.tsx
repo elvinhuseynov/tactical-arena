@@ -447,7 +447,7 @@ export function MatchAnalysis({ replay, reveal, players, lookup, numbers, energy
     <Tabs.Root defaultValue="overview" variant="line" size="sm" lazyMount>
       <Tabs.List overflowX="auto" overflowY="hidden">
         {['overview', trn("players"), 'timeline', 'tactics', 'compare'].map((v) => (
-          <Tabs.Trigger key={v} value={v} whiteSpace="nowrap">
+          <Tabs.Trigger key={v} value={v} whiteSpace="nowrap" flexShrink="0">
             {trn(({ overview: 'Overview', players: 'Players', timeline: 'Timeline', tactics: 'Tactics', compare: 'Compare' } as Record<string, string>)[v])}
           </Tabs.Trigger>
         ))}
