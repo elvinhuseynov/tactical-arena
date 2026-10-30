@@ -15,7 +15,8 @@ public record PublicMatchView(
         List<PublicPlayer> players) {
 
     /** {@code role} is public only while roles are fixed defaults; hide it once roles become an order. */
+    /** @param naturalPosition the position he was picked for; differs from {@code position} when a lineup moved him (D-089) */
     public record PublicPlayer(String id, String name, TeamId teamId, Position position, String role, Zone zone,
-                               int x, int y, int energy, boolean goalkeeper, Attributes attributes) {
+                               int x, int y, int energy, boolean goalkeeper, Attributes attributes, Position naturalPosition) {
     }
 }

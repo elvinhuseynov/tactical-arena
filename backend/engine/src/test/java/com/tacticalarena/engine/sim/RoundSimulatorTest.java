@@ -170,22 +170,21 @@ class RoundSimulatorTest {
     void clearingIntoTouchGivesTheOpponentAThrowInOnTheTouchline() {
         int throwIns = 0;
         for (long seed = 1; seed <= 6; seed++) {
-            for (RoundResult r : Matches.fullMatch(seed)) {
-                List<MatchEvent> events = r.events();
-                for (int i = 0; i < events.size(); i++) {
-                    MatchEvent e = events.get(i);
-                    if (e.type() != EventType.PASS || !Boolean.TRUE.equals(e.evidence().get("outOfPlay"))) continue;
-                    MatchEvent restart = events.stream().skip(i + 1).filter(x -> x.type() != EventType.FATIGUE)
-                            .findFirst().orElseThrow();
-                    assertEquals(EventType.RESTART, restart.type());
-                    assertEquals("THROW_IN", restart.evidence().get("restart"));
-                    assertEquals(e.teamId().opponent(), restart.teamId());
-                    // Known limitation: a set-up cut short by the end of a round is taken where the taker stands.
-                    boolean cutByRoundEnd = restart.second() == r.publicSummary().toSecond();
-                    assertTrue(cutByRoundEnd || restart.from().y() <= 50 || restart.from().y() >= 9950,
-                            "throw-in must be on the touchline");
-                    throwIns++;
-                }
+            // The whole match as one list: a throw-in still being set up at the end of a round is taken in the next
+            // one (D-084), unless the half ends first.
+            List<MatchEvent> events = Matches.fullMatch(seed).stream().flatMap(r -> r.events().stream()).toList();
+            for (int i = 0; i < events.size(); i++) {
+                MatchEvent e = events.get(i);
+                if (e.type() != EventType.PASS || !Boolean.TRUE.equals(e.evidence().get("outOfPlay"))) continue;
+                MatchEvent restart = events.stream().skip(i + 1).filter(x -> x.type() != EventType.FATIGUE)
+                        .findFirst().orElse(null);
+                if (restart == null || "KICKOFF".equals(restart.evidence().get("restart"))) continue;
+                assertEquals(EventType.RESTART, restart.type());
+                assertEquals("THROW_IN", restart.evidence().get("restart"));
+                assertEquals(e.teamId().opponent(), restart.teamId());
+                assertTrue(restart.from().y() <= 50 || restart.from().y() >= 9950,
+                        "throw-in " + restart.id() + " must be on the touchline");
+                throwIns++;
             }
         }
         assertTrue(throwIns > 0, "six matches should include at least one clearance into touch");
@@ -234,7 +233,8 @@ class RoundSimulatorTest {
         EngineBalanceConfig base = Matches.CONFIG;
         EngineBalanceConfig other = new EngineBalanceConfig("balance-other", base.movement(), base.pressing(),
                 base.choice(), base.passing(), base.carrying(), base.shooting(), base.stamina(), base.offside(),
-                base.timing(), base.keeperProxies(), base.outlets(), base.setPieces(), base.restarts(), base.crossing());
+                base.timing(), base.keeperProxies(), base.outlets(), base.setPieces(), base.restarts(), base.crossing(),
+                base.transitions(), base.recovery(), base.exposure(), base.regainOrders());
         assertThrows(IllegalStateException.class, () -> RoundSimulator.simulateRound(start, Map.of(), other));
         assertNotEquals(base.hash(), other.hash());
     }

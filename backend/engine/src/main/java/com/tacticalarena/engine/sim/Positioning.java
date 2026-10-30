@@ -12,7 +12,9 @@ import com.tacticalarena.engine.pitch.Pitch;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * TA-008: tactical orders change where footballers want to be; physical ability limits how fast they get there.
@@ -238,7 +240,12 @@ final class Positioning {
             case MIXED -> m.runnerLineOffsetMixed();
             case DIRECT -> m.runnerLineOffsetDirect();
         };
-        boolean inRegainWindow = inPossession && sim.secondsSinceRegain(team) <= sim.config.choice().regainWindowSeconds();
+        boolean inRegainWindow = inPossession && sim.inRegainMode(team);
+        EngineBalanceConfig.RegainOrders ro = sim.config.regainOrders();
+        boolean conditional = ro.conditional() != 0;
+        Set<Body> committers = inRegainWindow && tactics.afterRegain() == TeamTactics.AfterRegain.COUNTER
+                ? counterCommitters(sim, team, ballRx) : Set.of();
+        boolean opponentUnsettled = conditional && inRegainWindow && sim.unsettled(team.opponent());
         Body lateRunner = !inPossession || ballRx < 7400 ? null : nearest(sim.team(team).stream()
                 .filter(b -> b != sim.holder && (b.position() == Position.CM || b.position() == Position.AM)).toList(),
                 sim.ballX, sim.ballY);
@@ -262,6 +269,7 @@ final class Positioning {
         for (Body b : sim.team(team)) {
             b.sprinting = false;
             b.anchored = false;
+            b.pressing = false;
             if (b == sim.holder) {
                 b.targetX = b.x;
                 b.targetY = b.y;
@@ -299,10 +307,10 @@ final class Positioning {
                     if (inRegainWindow) {
                         boolean central = pos == Position.CM || pos == Position.DM;
                         if (tactics.afterRegain() == TeamTactics.AfterRegain.COUNTER) {
-                            if (pos == Position.FB || central) rx += m.counterCommitUnits();
+                            if (committers.contains(b)) rx += m.counterCommitUnits();
                         } else if (pos.isDefender()) {
                             rx = Math.min(rx, m.restDefenceMaxX());
-                        } else if (central) {
+                        } else if (central && !opponentUnsettled) {
                             rx = Math.min(rx, m.restMidfieldMaxX());
                         }
                     }
@@ -338,7 +346,54 @@ final class Positioning {
             b.targetX = Pitch.rel(team, Pitch.clamp(rx, MIN, MAX));
             b.targetY = Pitch.rel(team, Pitch.clamp(ry, MIN, MAX));
         }
-        if (!inPossession) assignDefensiveDuties(sim, team, tactics, orders.targetedOrder(), ballRx);
+        if (!inPossession) {
+            assignDefensiveDuties(sim, team, tactics, orders.targetedOrder(), ballRx);
+            recoveryRuns(sim, team, ballRx);
+        }
+    }
+
+    /**
+     * COUNTER's full-backs and central midfielders who push forward in the regain window. With D-088 the most advanced
+     * go first, and no one who would leave fewer than {@code restDefenceMin} teammates goal-side of the ball.
+     */
+    private static Set<Body> counterCommitters(Sim sim, TeamId team, double ballRx) {
+        List<Body> candidates = sim.team(team).stream().filter(b -> b != sim.holder && (b.position() == Position.FB
+                || b.position() == Position.CM || b.position() == Position.DM)).toList();
+        if (sim.config.regainOrders().conditional() == 0) return new HashSet<>(candidates);
+        int rest = sim.goalSideCount(team, ballRx, sim.holder);
+        Set<Body> chosen = new HashSet<>();
+        for (Body b : candidates.stream().sorted(Comparator.comparingDouble((Body c) -> -c.relX())).toList()) {
+            boolean goalSide = b.relX() < ballRx;
+            if (goalSide && rest - 1 < sim.config.regainOrders().restDefenceMin()) continue;
+            if (goalSide) rest--;
+            chosen.add(b);
+        }
+        return chosen;
+    }
+
+    /**
+     * D-086: after losing the ball, players with ground to make up sprint back when the situation is urgent enough for
+     * their role; the others jog (movementEfficiency). Pressers and markers already sprint.
+     */
+    private static void recoveryRuns(Sim sim, TeamId team, double ballRx) {
+        EngineBalanceConfig.Recovery r = sim.config.recovery();
+        if (r.windowSeconds() <= 0 || sim.secondsSinceRegain(team.opponent()) > r.windowSeconds()) return;
+        double depth = 1 - ballRx / Pitch.SIZE;
+        double shortOfCover = Pitch.clamp((r.cover() - sim.goalSideCount(team, ballRx, null)) / r.cover(), 0, 1);
+        double situation = 0.5 * depth + 0.5 * shortOfCover;
+        for (Body b : sim.team(team)) {
+            if (b.keeper() || b.sprinting || b.energy / 10000.0 < r.minEnergy()) continue;
+            double back = (b.relX() - Pitch.rel(team, b.targetX)) * Pitch.LENGTH_M / Pitch.SIZE;
+            if (back < r.minMeters()) continue;
+            double role = switch (b.position()) {
+                case CB, FB -> r.roleDefender();
+                case DM -> r.roleHolding();
+                case CM -> r.roleMidfield();
+                default -> r.roleAttacker();
+            };
+            double urgency = role * (0.5 + b.defending() / 200.0) * b.fitness() * situation;
+            if (urgency >= r.threshold()) b.sprinting = true;
+        }
     }
 
     private static double applyFocus(EngineBalanceConfig.Movement m, TeamTactics.AttackFocus focus, double ry) {
@@ -409,6 +464,7 @@ final class Positioning {
             presser.targetY = Pitch.clamp(spot[1], MIN, MAX);
             presser.sprinting = true;
             presser.anchored = i == 0;
+            presser.pressing = true;
         }
         // Engage receivers: in the own third free outfielders mark goal-side; elsewhere they lean toward the nearest
         // attacker in their zone, so a denser block covers more receivers.
@@ -510,6 +566,18 @@ final class Positioning {
         for (Body b : sim.team(h.team.opponent())) keepOff(b, h, sim.config.movement().minCarrierGapMeters());
     }
 
+    /**
+     * After a completed pass or carry, pressers now more than {@code bypassMeters} on the wrong side of the ball (further
+     * from their own goal) have been played past: they react late on their next move (D-083).
+     */
+    static void markBypassed(Sim sim) {
+        if (sim.holder == null) return;
+        double gap = Pitch.unitsX(sim.config.pressing().bypassMeters());
+        for (Body b : sim.team(sim.holder.team.opponent())) {
+            if (b.pressing && Pitch.rel(b.team, b.x) > Pitch.rel(b.team, sim.ballX) + gap) b.bypassed = true;
+        }
+    }
+
     /** Moves {@code b} radially out to {@code gap} metres from the carrier if he is closer (moves at most that far). */
     private static void keepOff(Body b, Body carrier, double gap) {
         double ax = (b.x - carrier.x) * Pitch.LENGTH_M / Pitch.SIZE;
@@ -540,7 +608,9 @@ final class Positioning {
                 double distance = Pitch.meters(b.x, b.y, b.targetX, b.targetY);
                 // Only players caught ahead of the ball react late; those already goal-side recover at once (D-058).
                 boolean caughtAhead = b.team == justLostBall && Pitch.rel(b.team, b.x) > Pitch.rel(b.team, sim.ballX);
-                double moving = caughtAhead ? Math.max(0, seconds - m.transitionDelaySeconds()) : seconds;
+                // A presser the ball has just gone past is turned the wrong way and reacts as late (D-083).
+                double moving = caughtAhead || b.bypassed ? Math.max(0, seconds - m.transitionDelaySeconds()) : seconds;
+                b.bypassed = false;
                 double reach = b.topSpeed() * moving * (b.sprinting ? 1.0 : m.movementEfficiency());
                 double f = distance <= reach || distance == 0 ? 1 : reach / distance;
                 b.x += (b.targetX - b.x) * f;

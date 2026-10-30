@@ -78,12 +78,9 @@ class BroadcastTrackTest {
         int corners = 0;
         int throwIns = 0;
         for (RoundResult r : matches()) {
-            int roundEnd = r.publicSummary().toSecond() * 10;
             for (Broadcast.Frame f : r.broadcast().frames()) {
                 int x = f.ball().x();
                 int y = f.ball().y();
-                // Known limitation: a set-up cut short by the end of a round is taken where the taker stands.
-                if (f.ds() == roundEnd) continue;
                 if (f.phase() == Phase.CORNER) {
                     corners++;
                     assertTrue((x <= 50 || x >= 9950) && (y <= 50 || y >= 9950), "corner ball not at a flag: " + f);

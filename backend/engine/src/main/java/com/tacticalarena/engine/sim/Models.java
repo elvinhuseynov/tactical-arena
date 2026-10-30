@@ -25,9 +25,10 @@ final class Models {
         return (rating * fitness - 60) / 20.0;
     }
 
+    /** @param localEdge D-085 local numbers around the receiver, as a logit shift (0 when even) */
     static double pass(EngineBalanceConfig.Passing p, Body passer, Body receiver, double lengthM,
-                       double passerPressure, double laneOpenness, double receiverPressure) {
-        return sigmoid(p.bias()
+                       double passerPressure, double laneOpenness, double receiverPressure, double localEdge) {
+        return sigmoid(p.bias() + localEdge
                 + p.skill() * skill(passer.passing(), passer.fitness())
                 - p.pressure() * passerPressure
                 - p.lengthPer10m() * lengthM / 10
@@ -38,8 +39,8 @@ final class Models {
 
     /** @param raceMarginM how many meters ahead of the nearest defender the runner arrives (negative = behind) */
     static double throughBall(EngineBalanceConfig.Passing p, Body passer, Body receiver, double lengthM,
-                              double passerPressure, double laneOpenness, double raceMarginM) {
-        return sigmoid(p.bias()
+                              double passerPressure, double laneOpenness, double raceMarginM, double localEdge) {
+        return sigmoid(p.bias() + localEdge
                 + p.skill() * skill(passer.passing(), passer.fitness())
                 - p.pressure() * passerPressure
                 - p.lengthPer10m() * lengthM / 10
@@ -49,8 +50,8 @@ final class Models {
     }
 
     static double carry(EngineBalanceConfig.Carrying c, Body carrier, double pressure, int nearestDefenderPace,
-                        boolean advance) {
-        double base = advance ? c.bias() : c.bias() + 1.0;
+                        boolean advance, double localEdge) {
+        double base = (advance ? c.bias() : c.bias() + 1.0) + localEdge;
         double press = advance ? pressure : pressure * 0.6;
         return sigmoid(base
                 + c.control() * skill(carrier.ballControl(), carrier.fitness())

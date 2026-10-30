@@ -32,9 +32,19 @@ class SetPieceRulesTest {
         return LongStream.rangeClosed(1, 8).boxed().flatMap(seed -> Matches.fullMatch(seed).stream()).toList();
     }
 
+    /**
+     * The last keyframe before play moves on from this event: a player tiring during a goal kick's wait is a FATIGUE
+     * event that re-tags the next keyframe, so those frames still belong to the restart.
+     */
     private static ReplayFrame lastFrameOf(RoundResult r, String eventId) {
+        java.util.Set<String> fatigue = new java.util.HashSet<>();
+        for (MatchEvent e : r.events()) if (e.type() == EventType.FATIGUE) fatigue.add(e.id());
         ReplayFrame found = null;
-        for (ReplayFrame f : r.replay()) if (f.eventId().equals(eventId)) found = f;
+        for (ReplayFrame f : r.replay()) {
+            if (f.eventId().equals(eventId)) found = f;
+            else if (found != null && fatigue.contains(f.eventId())) found = f;
+            else if (found != null) break;
+        }
         return found;
     }
 
@@ -47,7 +57,7 @@ class SetPieceRulesTest {
         int checked = 0;
         for (RoundResult r : matches()) {
             for (MatchEvent e : r.events()) {
-                if (e.type() != EventType.RESTART || e.second() == r.publicSummary().toSecond()) continue;
+                if (e.type() != EventType.RESTART) continue;
                 String kind = String.valueOf(e.evidence().get("restart"));
                 double required = switch (kind) {
                     case "FREE_KICK", "CORNER" -> 9.15;
@@ -151,9 +161,11 @@ class SetPieceRulesTest {
     @Test
     void betterHeadersWinMoreSetPieceDuels() {
         // Same squads and seeds; only BLUE's heading is raised by 20, so any gap in deliveries won is heading's doing.
+        // +20 heading is +0.4 logit in the duel (SetPieces.duelSkill), about +7 points at a ~25% win rate; 60 matches
+        // give roughly 250 deliveries a side, enough to see a 4-point gap reliably.
         int[] won = new int[2];
         int[] taken = new int[2];
-        for (long seed = 1; seed <= 24; seed++) {
+        for (long seed = 1; seed <= 60; seed++) {
             MatchState base = Matches.mirroredFixture(seed);
             List<PlayerState> players = base.players().stream().map(p -> p.teamId() == TeamId.BLUE
                     && p.attributes() instanceof OutfieldAttributes a ? new PlayerState(p.id(), p.name(), p.teamId(),
@@ -173,7 +185,30 @@ class SetPieceRulesTest {
         }
         double blue = (double) won[TeamId.BLUE.ordinal()] / taken[TeamId.BLUE.ordinal()];
         double red = (double) won[TeamId.RED.ordinal()] / taken[TeamId.RED.ordinal()];
-        assertTrue(taken[0] > 50 && taken[1] > 50, "too few deliveries");
-        assertTrue(blue > red + 0.1, "BLUE (heading +20) won " + blue + " of deliveries, RED " + red);
+        assertTrue(taken[0] > 150 && taken[1] > 150, "too few deliveries");
+        assertTrue(blue > red + 0.04, "BLUE (heading +20) won " + blue + " of deliveries, RED " + red);
+    }
+
+    @Test
+    void aRestartStillBeingSetUpWhenTheRoundEndsIsTakenInTheNextRound() {
+        // D-084: the next round resumes it with the same taker at the same spot, instead of taking it where he stood.
+        int carried = 0;
+        for (long seed = 1; seed <= 24; seed++) {
+            List<RoundResult> rounds = Matches.fullMatch(seed);
+            for (int k = 0; k + 1 < rounds.size(); k++) {
+                var pending = rounds.get(k).nextState().pendingRestart();
+                if (pending == null || rounds.get(k).nextState().simulatedSecond() == MatchState.HALF_TIME_SECONDS) continue;
+                carried++;
+                String expected = pending.restart().equals("OFFSIDE") ? "OFFSIDE_FREE_KICK" : pending.restart();
+                MatchEvent first = rounds.get(k + 1).events().stream().filter(e -> e.type() == EventType.RESTART)
+                        .findFirst().orElseThrow();
+                assertTrue(first.evidence().get("restart").equals(expected), "round " + (k + 1) + " of seed " + seed
+                        + " carried a " + expected + " but first restarted with " + first.evidence().get("restart"));
+                if (!expected.equals("CORNER")) {
+                    assertTrue(first.actorId().equals(pending.takerId()), "a different player took the carried restart");
+                }
+            }
+        }
+        assertTrue(carried > 5, "too few restarts carried across rounds: " + carried);
     }
 }

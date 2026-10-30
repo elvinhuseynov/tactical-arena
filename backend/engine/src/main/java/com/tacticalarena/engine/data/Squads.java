@@ -16,12 +16,14 @@ import com.tacticalarena.engine.pitch.Formations;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
 /** Three fixed fictional squads (D-010). Relative squad strength has NOT been validated. */
 public final class Squads {
-    public static final String ENGINE_VERSION = "0.6.4-zone-v0";
+    public static final String ENGINE_VERSION = "0.7.3-zone-v0";
 
     private static final Map<Archetype, List<String>> NAMES = new EnumMap<>(Map.of(
             Archetype.BALANCED, List.of("N. Grant", "A. Keller", "S. Mendes", "D. Fischer", "M. Duarte", "I. Rahman",
@@ -68,27 +70,59 @@ public final class Squads {
     }
 
     public static List<PlayerState> createTeam(TeamId team, Archetype archetype, FormationId formation) {
+        return createTeam(team, archetype, formation, null);
+    }
+
+    /**
+     * The squad generated for {@code formation} (one player built for each slot), then placed by {@code lineup}: the
+     * ids in slot order, keeper first (D-089). A player moved to another slot plays that slot's position and role with
+     * his own attributes and keeps his {@code naturalPosition}. A null lineup keeps everyone in his own slot.
+     *
+     * @throws IllegalArgumentException if the lineup is not the side's eleven, each once, with the keeper in goal
+     */
+    public static List<PlayerState> createTeam(TeamId team, Archetype archetype, FormationId formation, List<String> lineup) {
         List<FormationSlot> slots = Formations.slots(formation);
-        List<PlayerState> players = new ArrayList<>();
+        List<PlayerState> pool = new ArrayList<>();
         for (int i = 0; i < slots.size(); i++) {
             FormationSlot s = slots.get(i);
             FormationSlot o = Formations.orient(s, team);
-            players.add(new PlayerState(team + "-" + archetype + "-" + (i + 1), NAMES.get(archetype).get(i), team,
+            pool.add(new PlayerState(team + "-" + archetype + "-" + (i + 1), NAMES.get(archetype).get(i), team,
                     s.position(), i, s.role(), o.zone(), o.x(), o.y(), 10000,
                     s.position() == Position.GK ? KEEPERS.get(archetype) : outfield(s.position(), archetype)));
+        }
+        if (lineup == null) return pool;
+        Map<String, PlayerState> byId = new HashMap<>();
+        for (PlayerState p : pool) byId.put(p.id(), p);
+        if (lineup.size() != slots.size()) throw new IllegalArgumentException(team + " lineup must name all " + slots.size() + " players");
+        if (new HashSet<>(lineup).size() != lineup.size()) throw new IllegalArgumentException(team + " lineup names a player twice");
+        for (String id : lineup) {
+            if (!byId.containsKey(id)) throw new IllegalArgumentException(team + " lineup names " + id + ", who is not in this squad and formation");
+        }
+        if (!byId.get(lineup.get(0)).isGoalkeeper()) throw new IllegalArgumentException(team + " lineup must keep the goalkeeper in goal");
+        List<PlayerState> players = new ArrayList<>();
+        for (int i = 0; i < slots.size(); i++) {
+            PlayerState p = byId.get(lineup.get(i));
+            PlayerState slot = pool.get(i);
+            players.add(new PlayerState(p.id(), p.name(), team, slot.position(), i, slot.role(), slot.zone(), slot.x(), slot.y(),
+                    p.energy(), p.attributes(), p.naturalPosition()));
         }
         return players;
     }
 
+    /** @param blueLineup ids in slot order (D-089), or null for everyone in his own slot; likewise {@code redLineup} */
     public record FixtureOptions(Archetype blueSquad, Archetype redSquad, FormationId blueFormation,
-                                 FormationId redFormation, long seed) {
+                                 FormationId redFormation, long seed, List<String> blueLineup, List<String> redLineup) {
+        public FixtureOptions(Archetype blueSquad, Archetype redSquad, FormationId blueFormation, FormationId redFormation, long seed) {
+            this(blueSquad, redSquad, blueFormation, redFormation, seed, null, null);
+        }
+
         public static FixtureOptions defaults() {
             return new FixtureOptions(Archetype.POSSESSION, Archetype.COUNTER, FormationId.F_4_3_3,
                     FormationId.F_4_4_2, 12345);
         }
 
         public FixtureOptions withSeed(long newSeed) {
-            return new FixtureOptions(blueSquad, redSquad, blueFormation, redFormation, newSeed);
+            return new FixtureOptions(blueSquad, redSquad, blueFormation, redFormation, newSeed, blueLineup, redLineup);
         }
     }
 
@@ -97,8 +131,8 @@ public final class Squads {
     }
 
     public static MatchState createFixture(FixtureOptions o) {
-        List<PlayerState> players = new ArrayList<>(createTeam(TeamId.BLUE, o.blueSquad(), o.blueFormation()));
-        players.addAll(createTeam(TeamId.RED, o.redSquad(), o.redFormation()));
+        List<PlayerState> players = new ArrayList<>(createTeam(TeamId.BLUE, o.blueSquad(), o.blueFormation(), o.blueLineup()));
+        players.addAll(createTeam(TeamId.RED, o.redSquad(), o.redFormation(), o.redLineup()));
         return new MatchState(ENGINE_VERSION, EngineBalanceConfig.defaults().version(), 0, 0, PerTeam.of(0, 0),
                 new Ball(5000, 5000, null), null, players,
                 PerTeam.of(ManagerOrders.defaults(o.blueFormation()), ManagerOrders.defaults(o.redFormation())),

@@ -8,6 +8,8 @@ package com.tacticalarena.engine.model;
  * @param x      absolute pitch coordinate 0..10000, BLUE attacks toward x = 10000
  * @param y      absolute pitch coordinate 0..10000
  * @param energy bounded 0..10000
+ * @param naturalPosition the position the player was picked for; differs from {@code position} only when a lineup
+ *                        (D-089) puts him in another slot, whose position and role he then plays
  */
 public record PlayerState(
         String id,
@@ -20,7 +22,14 @@ public record PlayerState(
         int x,
         int y,
         int energy,
-        Attributes attributes) {
+        Attributes attributes,
+        Position naturalPosition) {
+
+    /** A player in his natural position. */
+    public PlayerState(String id, String name, TeamId teamId, Position position, int slot, String role, Zone zone, int x, int y,
+                       int energy, Attributes attributes) {
+        this(id, name, teamId, position, slot, role, zone, x, y, energy, attributes, position);
+    }
 
     public boolean isGoalkeeper() {
         return attributes instanceof KeeperAttributes;

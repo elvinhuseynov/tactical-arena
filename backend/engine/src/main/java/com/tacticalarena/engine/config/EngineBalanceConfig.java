@@ -25,7 +25,11 @@ public record EngineBalanceConfig(
         Outlets outlets,
         SetPieces setPieces,
         Restarts restarts,
-        Crossing crossing) {
+        Crossing crossing,
+        Transitions transitions,
+        Recovery recovery,
+        Exposure exposure,
+        RegainOrders regainOrders) {
 
     /**
      * @param postureShift      team-frame x shift of the outfield block for LOW / HIGH posture (MID = 0)
@@ -95,7 +99,9 @@ public record EngineBalanceConfig(
      * {@code shoulderGapMeters} inside his shoulder (toward the goal centre) rather than on him (D-066, D-080).
      * Pressers have roles (D-080): the nearest engages {@code standOffMeters} from the ball on its line to his own goal
      * centre. A defender within {@code engagedMeters} of a player presses him fully; beyond that his pressure falls
-     * linearly to zero at {@code radiusMeters} (D-080). In the own third the second doubles up {@code doubleMeters} from the ball across that line on the inside
+     * linearly to zero at {@code radiusMeters} (D-080). A presser the ball has gone past by more than
+     * {@code bypassMeters} reacts {@code Movement.transitionDelaySeconds} late, as if his side had lost the ball (D-083).
+     * In the own third the second doubles up {@code doubleMeters} from the ball across that line on the inside
      * (toward the middle of the pitch); elsewhere he blocks the pass to the carrier's most advanced teammate,
      * {@code laneBlockShare} of the way from the ball. The third covers {@code coverDepthMeters} from the ball on the
      * line to goal; any further presser blocks the next most advanced receiver. Markers stand {@code markGapMeters}
@@ -108,7 +114,8 @@ public record EngineBalanceConfig(
                            double ownThirdMarkingMeters, double zonalMarkMeters, double zonalMarkPull,
                            double lineTrackMeters, double shoulderGapMeters, double standOffMeters,
                            double markGapMeters, double markLeashMeters, double doubleMeters,
-                           double coverDepthMeters, double laneBlockShare, double engagedMeters) {
+                           double coverDepthMeters, double laneBlockShare, double engagedMeters,
+                           double bypassMeters) {
     }
 
     /**
@@ -233,23 +240,84 @@ public record EngineBalanceConfig(
                            double duelBias, double choiceBias, int cutBackMinRelX) {
     }
 
+    /**
+     * Local numerical superiority (D-085). Pressure from an opponent counts in full when he is goal-side of the spot and
+     * × {@code chaseWeight} when the play has already gone past him, linear across ±{@code sideMeters}; a chaser's share
+     * is also scaled by his pace × fitness over the attacker's, within {@code chasePaceMin}–{@code chasePaceMax}.
+     * Around a receiver, a through-ball target or a carrier's destination, outfielders within {@code localRadiusMeters}
+     * are counted: attackers (the player on the ball, plus teammates he has an open lane to, openness ≥
+     * {@code supportLaneOpen}) weighted by fitness × (0.5 + ball control / 200), against defenders weighted by fitness
+     * × (0.5 + defending / 200) × the same goal-side share. {@code perPlayer} × the difference, capped at ±{@code cap},
+     * is added to that action's success logit, so equal numbers change nothing. In its first {@code secureEscapeSeconds}
+     * after winning the ball, a SECURE side adds {@code secureEscape} × (pressure on the ball − pressure where the
+     * action takes it) to an action's utility, so it first plays out of pressure, then keeps the ball. Success still
+     * comes from the models. {@code chaseWeight} 1, {@code perPlayer} 0 and {@code secureEscape} 0 switch it all off.
+     */
+    public record Transitions(double chaseWeight, double sideMeters, double chasePaceMin, double chasePaceMax,
+                              double localRadiusMeters, double supportLaneOpen, double perPlayer, double cap,
+                              double secureEscape, double secureEscapeSeconds) {
+    }
+
+    /**
+     * Recovery runs after losing the ball (D-086). For {@code windowSeconds} after his side loses the ball, an outfielder
+     * who must run at least {@code minMeters} back toward his defensive position sprints when his urgency reaches
+     * {@code threshold}: role weight ({@code roleDefender} CB/FB, {@code roleHolding} DM, {@code roleMidfield} CM,
+     * {@code roleAttacker} AM/W/ST) × discipline (0.5 + defending / 200) × fitness × the mean of how deep the ball is
+     * (1 − its distance from his goal / pitch length) and how short his side is of {@code cover} outfielders goal-side of
+     * the ball. Below {@code minEnergy} (share of a full tank) he jogs. Sprinting costs stamina as pressing does. The
+     * reaction delay after a loss is unchanged, so a failed attack stays exposed for a moment. {@code windowSeconds} 0
+     * switches it off.
+     */
+    public record Recovery(double windowSeconds, double threshold, double cover, double minMeters, double minEnergy,
+                           double roleDefender, double roleHolding, double roleMidfield, double roleAttacker) {
+    }
+
+    /**
+     * What a loss leaves behind and what a gain opens up (D-087). Exposure at a likely loss point is how short the
+     * decision-maker's side is of {@code coverNeeded} outfielders goal-side of it; the loss cost's danger becomes
+     * 1 − (1 − depth)(1 − {@code lossWeight} × exposure), so exposure adds nothing where depth already says the loss is
+     * as dangerous as it gets. A forward action ending short of {@code opportunityMaxRelX} (where chance quality takes
+     * over) gains {@code opportunity} × forwardness (metres gained / 10, at most 1) × the mean of the local numbers edge
+     * there (as D-085, positive part, ÷ cap) and how short the opponent is of {@code coverNeeded} goal-side of it. Success
+     * probabilities are untouched. {@code lossWeight} 0 and {@code opportunity} 0 switch it off.
+     */
+    public record Exposure(double coverNeeded, double lossWeight, double opportunity, int opportunityMaxRelX) {
+    }
+
+    /**
+     * After-regain orders as conditional preferences (D-088). With {@code conditional} 1: COUNTER's fast-attack mode lasts
+     * while the regain window is open and the opponent is unsettled (fewer than {@code settledCover} outfielders goal-side
+     * of the ball); its full-backs and central midfielders push forward only while at least {@code restDefenceMin}
+     * teammates stay goal-side of the ball. SECURE keeps its window, but an option whose opportunity (D-087 signal) reaches
+     * {@code secureOpportunity} is valued without the safety boost, and its central midfielders are not held back while
+     * the opponent is unsettled. SECURE's pressure escape (Transitions.secureEscape) rewards only options whose success
+     * is within {@code escapeMargin} of the safest option. {@code conditional} 0 keeps the D-085 behaviour.
+     */
+    public record RegainOrders(double conditional, double settledCover, int restDefenceMin, double secureOpportunity,
+                               double escapeMargin) {
+    }
+
     public static EngineBalanceConfig defaults() {
         return new EngineBalanceConfig(
-                "balance-0.6.4-unvalidated",
+                "balance-0.7.2-unvalidated",
                 new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.34, 0.8, 0.95, 2.0, 2400, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0, 2050, 500, 2.0, 9200, 1200, 7900, 3.5, 0, 1.0, 2.0),
-                new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6, 12.0, 1.5, 1.5, 2.1, 25.0, 3.0, 5.0, 0.4, 3.0),
-                new Choice(0.55, 0.5, 1.6, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.23, 0.8, -1.65, 8.0, 0.35, -1.0, 3.0, 3500),
-                new Passing(50, 4.1, 0.6, 0.6, 0.5, 0.9, 4.0, 0.3, 10.5, 30, 800, 4000, 0.6, 1500, 0.08, 7.0, 0.8, 2200, 0.15, 3.5, 0.4),
+                new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6, 12.0, 1.5, 1.5, 2.1, 25.0, 3.0, 5.0, 0.4, 3.0, 5.0),
+                new Choice(0.55, 0.5, 1.4, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.43, 0.2, -1.2, 8.0, 0.35, -1.0, 3.0, 3500),
+                new Passing(50, 4.25, 0.6, 0.6, 0.8, 0.9, 4.0, 0.3, 10.5, 30, 800, 4000, 0.6, 1500, 0.08, 7.0, 0.8, 2200, 0.15, 3.5, 0.4),
                 new Carrying(900, -400, 0.6, 0.5, 0.4, 1.1),
-                new Shooting(30, 7000, 2.05, 0.15, 0.5, 0.4, 0.35, 0.3, 0.4, 0.8, 0.4, 2.0, 0.4),
-                new Stamina(0.45, 0.22, 2.0, 1.3, 0.6, 0.3, 0.6, 0.25, 4000),
+                new Shooting(30, 7000, 2.12, 0.15, 0.5, 0.4, 0.35, 0.3, 0.4, 0.8, 0.4, 2.0, 0.4),
+                new Stamina(0.45, 0.22, 6.0, 1.3, 0.6, 0.3, 0.75, 0.3, 4000),
                 new Offside(100, 260, 100),
                 new Timing(3, 4, 5, 5, 5, 4, 4, 3, 3, 60, 25, 7, 15, 12),
                 new KeeperProxies(50, 20, 70),
                 new Outlets(60, 0.4, 2.0, 0.5, -0.3, 400),
-                new SetPieces(0.6, 0.5, 25, -1.0, 0.4, 1.2, 1.5, 2, 0.2, 15, 7300, 2500, 0.5, 1.5, 1.0, 40, 0.25, 0.3),
+                new SetPieces(0.6, 0.5, 25, -1.0, 0.4, 1.2, 1.5, 2, 0.14, 15, 7300, 2500, 0.5, 1.5, 1.0, 40, 0.6, 0.3),
                 new Restarts(9.15, 2.0, 100, 10),
-                new Crossing(7400, 1.5, 0.6, 0.6, 0.3, 0.0, 1.2, 8600));
+                new Crossing(7400, 1.5, 0.6, 0.6, 0.3, 0.0, 1.8, 8600),
+                new Transitions(0.4, 2.0, 0.6, 1.4, 15.0, 0.5, 0.3, 3.0, 1.0, 4.0),
+                new Recovery(10, 0.25, 8, 5, 0.25, 1.0, 0.9, 0.7, 0.3),
+                new Exposure(8, 0.6, 0.6, 7000),
+                new RegainOrders(1, 8, 4, 0.4, 0.05));
     }
 
     /** SHA-256 over the canonical record rendering; attached to every round audit (spec §1.8). */

@@ -21,7 +21,8 @@ public record MatchState(
         List<PlayerState> players,
         PerTeam<ManagerOrders> activeOrders,
         TeamId firstHalfKickoff,
-        long rngState) {
+        long rngState,
+        PendingRestart pendingRestart) {
 
     public static final int ROUND_SECONDS = 540;
     public static final int ROUNDS = 10;
@@ -30,6 +31,14 @@ public record MatchState(
 
     public MatchState {
         players = List.copyOf(players);
+    }
+
+    /** A state with no restart carried over from the previous round. */
+    public MatchState(String engineVersion, String balanceVersion, int roundIndex, int simulatedSecond,
+                      PerTeam<Integer> score, Ball ball, TeamId possessionTeamId, List<PlayerState> players,
+                      PerTeam<ManagerOrders> activeOrders, TeamId firstHalfKickoff, long rngState) {
+        this(engineVersion, balanceVersion, roundIndex, simulatedSecond, score, ball, possessionTeamId, players,
+                activeOrders, firstHalfKickoff, rngState, null);
     }
 
     public MatchPhase phase() {

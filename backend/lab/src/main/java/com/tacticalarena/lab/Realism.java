@@ -92,6 +92,10 @@ final class Realism {
                         if (Boolean.TRUE.equals(e.evidence().get("offside"))) t.add("offsides", 1);
                         Object type = e.evidence().get("passType");
                         boolean done = Boolean.TRUE.equals(e.evidence().get("completed"));
+                        if (e.evidence().get("setPiece") == null) {
+                            t.add("passes " + type, 1);
+                            if (done) t.add("completed " + type, 1);
+                        }
                         if ("CROSS".equals(type) && e.evidence().get("setPiece") == null) {
                             t.add("open-play crosses", 1);
                             if (done) t.add("crosses won", 1);
@@ -137,16 +141,16 @@ final class Realism {
     /**
      * D-077 restart laws, read from the replay keyframe recorded when each restart is taken: the nearest opponent at
      * free kicks and corners, encroachments (inside 9.15 m, or 2 m at throw-ins), attackers in the box at goal kicks.
-     * Restarts cut short by the end of a round are skipped (a known limitation).
+     * Goal kicks whose wait was cut short by the end of a round are skipped: they are not carried over (D-084).
      */
     private static void restartLaws(Tally t, RoundResult result, int roundEnd) {
         for (MatchEvent e : result.events()) {
-            if (e.type() != EventType.RESTART || e.second() == roundEnd) continue;
+            if (e.type() != EventType.RESTART) continue;
             String kind = String.valueOf(e.evidence().get("restart"));
-            ReplayFrame taken = null;
-            for (ReplayFrame f : result.replay()) if (f.eventId().equals(e.id())) taken = f;
+            ReplayFrame taken = takenFrame(result, e.id());
             if (taken == null) continue;
             if (kind.equals("GOAL_KICK")) {
+                if (taken.second() >= roundEnd) continue;
                 t.add("goal kicks", 1);
                 for (ReplayFrame.PlayerPosition p : taken.players()) {
                     if (p.id().startsWith(e.teamId().name())) continue;
@@ -206,6 +210,34 @@ final class Realism {
         }
     }
 
+    /** Last keyframe of a restart, including frames re-tagged by players tiring during its wait (FATIGUE events). */
+    private static ReplayFrame takenFrame(RoundResult result, String eventId) {
+        java.util.Set<String> fatigue = new java.util.HashSet<>();
+        for (MatchEvent e : result.events()) if (e.type() == EventType.FATIGUE) fatigue.add(e.id());
+        ReplayFrame found = null;
+        for (ReplayFrame f : result.replay()) {
+            if (f.eventId().equals(eventId)) found = f;
+            else if (found != null && fatigue.contains(f.eventId())) found = f;
+            else if (found != null) break;
+        }
+        return found;
+    }
+
+    /** Goals, shots and pass completion per match over {@code matchesPerSquad} mirrored matches per squad. */
+    static double[] quick(int matchesPerSquad, long seed, EngineBalanceConfig config) {
+        Tally all = new Tally();
+        for (Archetype squad : Archetype.values()) {
+            IntStream.range(0, matchesPerSquad).parallel().mapToObj(i -> play(squad, (seed + i) & 0xFFFFFFFFL, config))
+                    .toList().forEach(all::merge);
+        }
+        double n = all.matches;
+        return new double[]{all.goals / n, all.shots / n, all.perMatch.get("passes completed") / all.perMatch.get("passes")};
+    }
+
+    private static String completion(Map<String, Double> m, String type) {
+        return String.format(Locale.ROOT, "%.0f%%", 100 * m.getOrDefault("completed " + type, 0.0) / Math.max(1, m.getOrDefault("passes " + type, 0.0)));
+    }
+
     private static String share(Map<String, Double> m, String key) {
         return String.format(Locale.ROOT, "%.1f%%", 100 * m.getOrDefault(key, 0.0) / m.getOrDefault("spacing frames", 1.0));
     }
@@ -240,6 +272,9 @@ final class Realism {
                         m.getOrDefault("attackers in box at goal kicks", 0.0), m.getOrDefault("goal kicks", 0.0)), "0 (law)"},
                 {"Open-play crosses (share won in the air)", String.format(Locale.ROOT, "%.1f (%.0f%%)", m.getOrDefault("open-play crosses", 0.0) / n,
                         100 * m.getOrDefault("crosses won", 0.0) / Math.max(1, m.getOrDefault("open-play crosses", 0.0))), "≈ 30–40 (≈ 20–25%)"},
+                {"Completion short / forward / long / switch / through", String.format(Locale.ROOT, "%s / %s / %s / %s / %s",
+                        completion(m, "SHORT"), completion(m, "PROGRESSIVE"), completion(m, "LONG"), completion(m, "SWITCH"), completion(m, "THROUGH")),
+                        "≈ 90 / 75 / 55 / 60 / 40%"},
                 {"Cut-backs (completed)", String.format(Locale.ROOT, "%.1f (%.0f%%)", m.getOrDefault("cut-backs", 0.0) / n,
                         100 * m.getOrDefault("cut-backs completed", 0.0) / Math.max(1, m.getOrDefault("cut-backs", 0.0))), "—"},
                 {"Headers among open-play shots (mean chance quality)", String.format(Locale.ROOT, "%.1f%% (%.3f)", 100 * m.getOrDefault("open-play headers", 0.0)

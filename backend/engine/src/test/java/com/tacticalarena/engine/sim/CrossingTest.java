@@ -18,7 +18,7 @@ class CrossingTest {
     void aWonCrossIsAHeaderByItsTargetAndEveryCrossShowsItsDuel() {
         int crosses = 0;
         int won = 0;
-        List<RoundResult> rounds = LongStream.rangeClosed(1, 8).boxed().flatMap(seed -> Matches.fullMatch(seed).stream()).toList();
+        List<RoundResult> rounds = LongStream.rangeClosed(1, 16).boxed().flatMap(seed -> Matches.fullMatch(seed).stream()).toList();
         for (RoundResult r : rounds) {
             List<MatchEvent> events = r.events();
             for (int i = 0; i < events.size(); i++) {

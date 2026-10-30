@@ -1,0 +1,24 @@
+{
+  "suite": "side-bias",
+  "header": "engine `0.6.5-zone-v0`, balance `balance-0.6.5-unvalidated`, config hash `3cdd9005806d6484`, 1000 pairs per matchup, base seed 1.",
+  "matchups": [
+{"matchup": "PASSIVE/BALANCED/4-3-3 vs PASSIVE/BALANCED/4-3-3", "mirrored": true, "pairs": 1000, "winsA": 728, "drawsA": 544, "lossesA": 728,
+ "pointsShareA": {"mean": 0.50000, "low": 0.50000, "high": 0.50000, "n": 1000}, "goalDiffA": {"mean": 0.00000, "low": 0.00000, "high": 0.00000, "n": 1000}, "pointsShareBlue": {"mean": 0.49600, "low": 0.46955, "high": 0.52245, "n": 1000},
+ "shotsForA": {"mean": 13.78300, "low": 13.61738, "high": 13.94862, "n": 1000}, "shotsAgainstA": {"mean": 13.78300, "low": 13.61738, "high": 13.94862, "n": 1000}, "chanceQualityForA": {"mean": 1.26203, "low": 1.23720, "high": 1.28686, "n": 1000}, "chanceQualityAgainstA": {"mean": 1.26203, "low": 1.23720, "high": 1.28686, "n": 1000},
+ "goalsPerGame": 2.4920, "shotsPerGame": 27.5660, "passCompletion": 0.8410, "turnoversPerGame": 254.611, "offsidesPerGame": 1.2270},
+{"matchup": "PASSIVE/POSSESSION/4-3-3 vs PASSIVE/POSSESSION/4-3-3", "mirrored": true, "pairs": 1000, "winsA": 792, "drawsA": 416, "lossesA": 792,
+ "pointsShareA": {"mean": 0.50000, "low": 0.50000, "high": 0.50000, "n": 1000}, "goalDiffA": {"mean": 0.00000, "low": 0.00000, "high": 0.00000, "n": 1000}, "pointsShareBlue": {"mean": 0.48500, "low": 0.45742, "high": 0.51258, "n": 1000},
+ "shotsForA": {"mean": 15.63100, "low": 15.46035, "high": 15.80165, "n": 1000}, "shotsAgainstA": {"mean": 15.63100, "low": 15.46035, "high": 15.80165, "n": 1000}, "chanceQualityForA": {"mean": 1.66076, "low": 1.63123, "high": 1.69028, "n": 1000}, "chanceQualityAgainstA": {"mean": 1.66076, "low": 1.63123, "high": 1.69028, "n": 1000},
+ "goalsPerGame": 3.3520, "shotsPerGame": 31.2620, "passCompletion": 0.8516, "turnoversPerGame": 230.838, "offsidesPerGame": 1.6830},
+{"matchup": "PASSIVE/COUNTER/4-3-3 vs PASSIVE/COUNTER/4-3-3", "mirrored": true, "pairs": 1000, "winsA": 726, "drawsA": 548, "lossesA": 726,
+ "pointsShareA": {"mean": 0.50000, "low": 0.50000, "high": 0.50000, "n": 1000}, "goalDiffA": {"mean": 0.00000, "low": 0.00000, "high": 0.00000, "n": 1000}, "pointsShareBlue": {"mean": 0.47200, "low": 0.44564, "high": 0.49836, "n": 1000},
+ "shotsForA": {"mean": 13.02950, "low": 12.86094, "high": 13.19806, "n": 1000}, "shotsAgainstA": {"mean": 13.02950, "low": 12.86094, "high": 13.19806, "n": 1000}, "chanceQualityForA": {"mean": 1.11363, "low": 1.08973, "high": 1.13754, "n": 1000}, "chanceQualityAgainstA": {"mean": 1.11363, "low": 1.08973, "high": 1.13754, "n": 1000},
+ "goalsPerGame": 2.2110, "shotsPerGame": 26.0590, "passCompletion": 0.8371, "turnoversPerGame": 264.150, "offsidesPerGame": 1.1000},
+{"matchup": "RANDOM/BALANCED/4-3-3 vs RANDOM/BALANCED/4-3-3", "mirrored": true, "pairs": 1000, "winsA": 733, "drawsA": 516, "lossesA": 751,
+ "pointsShareA": {"mean": 0.49550, "low": 0.47606, "high": 0.51494, "n": 1000}, "goalDiffA": {"mean": -0.02250, "low": -0.09835, "high": 0.05335, "n": 1000}, "pointsShareBlue": {"mean": 0.49500, "low": 0.47669, "high": 0.51331, "n": 1000},
+ "shotsForA": {"mean": 17.74050, "low": 17.48644, "high": 17.99456, "n": 1000}, "shotsAgainstA": {"mean": 17.79350, "low": 17.52919, "high": 18.05781, "n": 1000}, "chanceQualityForA": {"mean": 1.35332, "low": 1.32481, "high": 1.38183, "n": 1000}, "chanceQualityAgainstA": {"mean": 1.36409, "low": 1.33485, "high": 1.39334, "n": 1000},
+ "goalsPerGame": 2.7065, "shotsPerGame": 35.5340, "passCompletion": 0.7894, "turnoversPerGame": 235.268, "offsidesPerGame": 5.6705}
+  ],
+  "tacticUsage": {
+  }
+}

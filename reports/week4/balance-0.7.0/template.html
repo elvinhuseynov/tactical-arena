@@ -1,0 +1,526 @@
+<title>Tactics Counterplay Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one reading column of sections; wide tables scroll inside their own frame. Tokens follow apps/web/src/theme/system.ts */
+:root {
+  --canvas: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --ink-2: #6e6e73; --hair: rgba(0,0,0,0.09);
+  --accent: #0071e3; --win: #0071e3; --lose: #e5352b; --mid: #f0efec; --weak: #b0b0b5;
+  --grass: #3f7d4a; --grass-2: #46874f; --line: rgba(255,255,255,0.85); --blue-team: #0a63c9; --red-team: #d63128;
+  --space: rgba(255,214,10,0.30);
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --canvas: #000000; --card: #1c1c1e; --ink: #f5f5f7; --ink-2: #98989d; --hair: rgba(255,255,255,0.13);
+  --accent: #0a84ff; --win: #0a84ff; --lose: #ff453a; --mid: #383835; --weak: #636366;
+  --grass: #2b5a34; --grass-2: #30633a; --line: rgba(255,255,255,0.7); --blue-team: #0a84ff; --red-team: #ff453a;
+  --space: rgba(255,214,10,0.22); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --canvas: #000000; --card: #1c1c1e; --ink: #f5f5f7; --ink-2: #98989d; --hair: rgba(255,255,255,0.13);
+  --accent: #0a84ff; --win: #0a84ff; --lose: #ff453a; --mid: #383835; --weak: #636366;
+  --grass: #2b5a34; --grass-2: #30633a; --line: rgba(255,255,255,0.7); --blue-team: #0a84ff; --red-team: #ff453a;
+  --space: rgba(255,214,10,0.22); color-scheme: dark }
+
+body { background: var(--canvas); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; font-feature-settings: "kern"; }
+.wrap { max-width: 1040px; margin: 0 auto; padding-block: 48px 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 56px; }
+header { display: grid; gap: 14px; max-width: 46rem; }
+.eyebrow { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
+h1 { font-family: var(--font-display); font-size: clamp(2.1rem, 5vw, 3.3rem); line-height: 1.05; letter-spacing: -0.025em; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-size: 1.6rem; line-height: 1.2; letter-spacing: -0.015em; margin: 0; text-wrap: balance; }
+h3 { font-size: 1.05rem; margin: 0; letter-spacing: -0.01em; }
+p { margin: 0; }
+.lede { font-size: 1.15rem; color: var(--ink); max-width: 44rem; }
+.muted { color: var(--ink-2); }
+section { display: grid; gap: 20px; min-width: 0; }
+.intro { display: grid; gap: 8px; max-width: 46rem; }
+.card { background: var(--card); border-radius: 18px; padding: 22px; min-width: 0; }
+code, .code { font-family: var(--mono); font-size: 0.88em; }
+
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.verdict .card { display: grid; gap: 6px; align-content: start; }
+.big { font-family: var(--font-display); font-size: 2.2rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+
+.legend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.order { display: grid; gap: 8px; }
+.order dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 0.93rem; }
+.order dt { font-family: var(--mono); font-weight: 700; }
+.order dd { margin: 0; color: var(--ink-2); }
+
+.pitches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+.pitch { display: grid; gap: 10px; align-content: start; }
+.pitch svg { width: 100%; height: auto; border-radius: 10px; display: block; }
+.pitch .cap { font-size: 0.93rem; color: var(--ink-2); }
+.tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--hair); width: max-content; }
+.tag.bad { color: var(--lose); border-color: color-mix(in oklab, var(--lose) 45%, transparent); }
+.tag.good { color: var(--win); border-color: color-mix(in oklab, var(--win) 45%, transparent); }
+.tag.open { color: var(--ink-2); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+.keyrow { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--ink-2); }
+.key { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+.bars { display: grid; gap: 6px; }
+.bar-row { display: grid; grid-template-columns: 82px 1fr 150px; gap: 10px; align-items: center; font-size: 13px; }
+.bar-row .name { font-family: var(--mono); font-weight: 600; }
+.bar-row .note { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.bar-row .note b { color: var(--ink); font-weight: 600; }
+.track { position: relative; height: 18px; }
+.bar { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: 0 4px 4px 0; }
+.bar.ok { background: var(--win); } .bar.weak { background: var(--weak); } .bar.none { background: var(--lose); }
+.rule { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 1.5px dashed var(--ink-2); }
+.rule.solid { border-left-style: solid; border-left-color: var(--hair); }
+.axis { display: grid; grid-template-columns: 82px 1fr 150px; gap: 10px; font-size: 11px; color: var(--ink-2); }
+.axis .ticks { position: relative; height: 16px; font-variant-numeric: tabular-nums; }
+.axis .ticks span { position: absolute; transform: translateX(-50%); }
+.bar-row:hover .name, .bar-row:focus-within .name { color: var(--accent); }
+
+.scroll { overflow-x: auto; border-radius: 12px; }
+table.heat { border-collapse: separate; border-spacing: 2px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+table.heat th { font-family: var(--mono); font-weight: 600; color: var(--ink-2); padding: 4px; white-space: nowrap; }
+table.heat thead th { writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; height: 70px; vertical-align: bottom; }
+table.heat tbody th { text-align: right; }
+table.heat td { width: 34px; min-width: 34px; height: 26px; text-align: center; border-radius: 4px; cursor: default; }
+table.heat td.self { outline: 1px dashed var(--hair); outline-offset: -1px; }
+table.heat tr.hl th { color: var(--lose); }
+table.heat td.minc { box-shadow: inset 0 0 0 2px var(--ink); }
+table.heat td.sum { background: transparent; color: var(--ink); font-weight: 600; }
+
+.h2h { display: grid; grid-template-columns: 90px repeat(3, minmax(70px, 1fr)); gap: 4px; max-width: 520px; font-variant-numeric: tabular-nums; }
+.h2h div { padding: 12px 8px; border-radius: 6px; text-align: center; font-size: 14px; }
+.h2h .hd { font-size: 12px; color: var(--ink-2); font-weight: 600; padding: 6px; }
+
+.sweep .bar-row { grid-template-columns: 170px 1fr 56px; }
+.sweep .axis { grid-template-columns: 170px 1fr 56px; }
+.band { position: absolute; top: -3px; bottom: -3px; background: color-mix(in oklab, var(--win) 10%, transparent); border-left: 1px solid var(--hair); border-right: 1px solid var(--hair); }
+.dotmark { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid var(--card); }
+
+.problems { display: grid; gap: 12px; }
+.problem { display: grid; grid-template-columns: 4px 1fr; gap: 16px; }
+.problem .stripe { border-radius: 2px; background: var(--lose); }
+.problem.minor .stripe { background: var(--weak); }
+.problem > div:last-child { display: grid; gap: 4px; }
+
+.exp { display: grid; gap: 12px; }
+.exp .card { display: grid; gap: 10px; }
+.exp .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; justify-content: space-between; }
+.exp dl { margin: 0; display: grid; grid-template-columns: 140px 1fr; gap: 6px 14px; font-size: 0.95rem; }
+.exp dt { color: var(--ink-2); font-weight: 600; }
+.exp dd { margin: 0; }
+
+table.checks { border-collapse: collapse; width: 100%; font-size: 14px; }
+table.checks td, table.checks th { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--hair); vertical-align: top; }
+table.checks th { color: var(--ink-2); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+
+#tip { position: fixed; z-index: 20; pointer-events: none; background: var(--ink); color: var(--canvas); font-size: 12.5px; line-height: 1.4; padding: 8px 10px; border-radius: 8px; max-width: 280px; box-shadow: 0 6px 24px rgba(0,0,0,0.18); }
+footer { font-size: 13px; color: var(--ink-2); display: grid; gap: 6px; max-width: 46rem; }
+
+@media (max-width: 640px) {
+  .bar-row, .axis { grid-template-columns: 70px 1fr; }
+  .bar-row .note, .axis > span:last-child { display: none; }
+  .sweep .bar-row, .sweep .axis { grid-template-columns: 120px 1fr 44px; }
+  .exp dl { grid-template-columns: 1fr; gap: 2px; }
+  .exp dd { margin-bottom: 8px; }
+}
+@media (prefers-reduced-motion: no-preference) { .bar, .dotmark { transition: filter .15s; } .bar-row:hover .bar { filter: brightness(1.12); } }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Tactical Arena · balance-0.7.0 candidate · 30 Oct 2026</span>
+    <h1>Who beats whom, and where it breaks</h1>
+    <p class="lede">Each team picks secret orders before a round. The game only works if every plan has an answer, like rock–paper–scissors. Right now one plan has none.</p>
+    <p class="muted" id="evidence"></p>
+  </header>
+
+  <section>
+    <div class="verdict" id="verdict"></div>
+  </section>
+
+  <section>
+    <div class="intro">
+      <h2>Reading a plan code</h2>
+      <p class="muted">A plan is five orders written as initials. <code>D-M-BB-C</code> means Direct build-up, Mid block, Balanced focus and Balanced width, Counter after winning the ball.</p>
+    </div>
+    <div class="legend-grid">
+      <div class="card order"><h3>1 · Build-up</h3><dl>
+        <dt>S</dt><dd>Short: runners come 9 m short of the opponent line; prefers 10 m passes</dd>
+        <dt>M</dt><dd>Mixed: 16 m passes, runners 4 m short</dd>
+        <dt>D</dt><dd>Direct: 28 m passes, runners on the opponent line</dd></dl></div>
+      <div class="card order"><h3>2 · Defensive block</h3><dl>
+        <dt>L</dt><dd>Low: block 9 m deeper, 1 presser in own half, none beyond</dd>
+        <dt>M</dt><dd>Mid: 2 pressers in own half, 1 beyond</dd>
+        <dt>H</dt><dd>High: block 9 m higher, 2 pressers everywhere, follows the ball upfield</dd></dl></div>
+      <div class="card order"><h3>3 · Attack focus and 4 · Defensive width</h3><dl>
+        <dt>L C R B</dt><dd>Attack down the left, centre, right, or balanced</dd>
+        <dt>N B W</dt><dd>Defend narrow, balanced or wide</dd></dl></div>
+      <div class="card order"><h3>5 · After winning the ball (12 s)</h3><dl>
+        <dt>C</dt><dd>Counter: full-backs and central midfielders sprint 25 m forward; forward passes valued ×1.43</dd>
+        <dt>S</dt><dd>Secure: back line holds, safe passes valued ×1.2</dd></dl></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="intro">
+      <h2>How the orders meet on the pitch</h2>
+      <p class="muted">Blue attacks to the right. The first three are measured mechanics in the engine. The fourth is the cost we expected a counter to pay, and we have not measured whether it does.</p>
+    </div>
+    <div class="pitches">
+      <div class="card pitch">
+        <span class="tag good"><span class="dot"></span>Direct beats a high press</span>
+        <svg viewBox="-2 -2 109 72" role="img" aria-label="Pitch: a long ball from blue's defence goes over two red pressers into the space behind red's high line">
+          <use href="#pitch"/>
+          <rect x="62" y="6" width="26" height="56" style="fill:var(--space)"/>
+          <text x="75" y="11" class="pl">space behind</text>
+          <g class="red"><circle cx="28" cy="29" r="1.8"/><circle cx="29" cy="39" r="1.8"/><circle cx="44" cy="20" r="1.8"/><circle cx="44" cy="46" r="1.8"/><circle cx="60" cy="14" r="1.8"/><circle cx="60" cy="27" r="1.8"/><circle cx="60" cy="41" r="1.8"/><circle cx="60" cy="54" r="1.8"/></g>
+          <g class="blue"><circle cx="22" cy="34" r="1.8"/><circle cx="56" cy="32" r="1.8"/><circle cx="14" cy="22" r="1.8"/><circle cx="14" cy="46" r="1.8"/></g>
+          <circle cx="23.6" cy="34" r="1" fill="#fff"/>
+          <path d="M24 34 Q 50 8 76 30" class="ball"/>
+          <path d="M57.5 32 L 73 30" class="run"/>
+          <text x="18" y="46" class="pl">2 red pressers</text>
+          <text x="28" y="9" class="pl">long ball, 28 m+</text>
+        </svg>
+        <p class="cap">A high block puts two pressers on the ball and its line follows play upfield. One long pass skips both pressers, and the striker runs into the space behind.</p>
+      </div>
+      <div class="card pitch">
+        <span class="tag good"><span class="dot"></span>Counter hits a beaten press</span>
+        <svg viewBox="-2 -2 109 72" role="img" aria-label="Pitch: blue wins the ball in midfield, full-backs and midfielders sprint 25 metres forward while bypassed red players react late">
+          <use href="#pitch"/>
+          <g class="red"><circle cx="38" cy="24" r="1.8" opacity=".5"/><circle cx="41" cy="45" r="1.8" opacity=".5"/><circle cx="72" cy="20" r="1.8"/><circle cx="72" cy="34" r="1.8"/><circle cx="72" cy="48" r="1.8"/></g>
+          <g class="blue"><circle cx="45" cy="38" r="1.8"/><circle cx="30" cy="9" r="1.8"/><circle cx="30" cy="59" r="1.8"/><circle cx="38" cy="30" r="1.8"/><circle cx="66" cy="33" r="1.8"/></g>
+          <path d="M31.5 9 L 54 9" class="run"/><path d="M31.5 59 L 54 59" class="run"/><path d="M39.5 30 L 60 26" class="run"/>
+          <path d="M46 37.5 L 64.5 33.4" class="ball"/>
+          <text x="40" y="47" class="pl">ball won</text>
+          <text x="33" y="6" class="pl">+25 m in 12 s</text>
+          <text x="22" y="19" class="pl">beaten: react late</text>
+        </svg>
+        <p class="cap">Pressers the ball has gone past react late (new in 0.7.0), and pressing now tires players. Counter sends full-backs and midfielders straight into that gap.</p>
+      </div>
+      <div class="card pitch">
+        <span class="tag good"><span class="dot"></span>A mid block avoids both costs</span>
+        <svg viewBox="-2 -2 109 72" role="img" aria-label="Pitch: red sits in a compact block in the middle third with one presser beyond halfway">
+          <use href="#pitch"/>
+          <rect x="35" y="6" width="35" height="56" fill="rgba(255,255,255,0.08)"/>
+          <g class="red"><circle cx="49" cy="33" r="1.8"/><circle cx="57" cy="16" r="1.8"/><circle cx="57" cy="27" r="1.8"/><circle cx="57" cy="40" r="1.8"/><circle cx="57" cy="52" r="1.8"/><circle cx="68" cy="14" r="1.8"/><circle cx="68" cy="27" r="1.8"/><circle cx="68" cy="41" r="1.8"/><circle cx="68" cy="54" r="1.8"/></g>
+          <g class="blue"><circle cx="24" cy="30" r="1.8"/><circle cx="24" cy="40" r="1.8"/><circle cx="36" cy="18" r="1.8"/><circle cx="36" cy="50" r="1.8"/></g>
+          <circle cx="25.6" cy="30" r="1" fill="#fff"/>
+          <text x="36" y="66" class="pl">middle third, compact</text>
+          <text x="40" y="38" class="pl">1 presser</text>
+        </svg>
+        <p class="cap">No high line to hit long, fewer sprints than a high press, and it doesn't sit deep inviting shots. In the tables below the Mid plans hold up best.</p>
+      </div>
+      <div class="card pitch">
+        <span class="tag bad"><span class="dot"></span>A failed counter: cost not measured</span>
+        <svg viewBox="-2 -2 109 72" role="img" aria-label="Pitch: blue loses the ball high up with full-backs pushed forward; red attacks into the space they left. Whether the engine punishes this is not measured">
+          <use href="#pitch"/>
+          <rect x="17" y="2" width="30" height="16" style="fill:var(--space)"/>
+          <rect x="17" y="50" width="30" height="16" style="fill:var(--space)"/>
+          <g class="blue"><circle cx="58" cy="9" r="1.8"/><circle cx="58" cy="59" r="1.8"/><circle cx="62" cy="27" r="1.8"/><circle cx="32" cy="30" r="1.8"/><circle cx="32" cy="40" r="1.8"/></g>
+          <g class="red"><circle cx="70" cy="30" r="1.8"/><circle cx="52" cy="15" r="1.8"/></g>
+          <text x="68" y="25" class="pl" font-weight="700">✕ ball lost</text>
+          <path d="M68.5 30.5 L 53.5 15.5" class="ball"/>
+          <path d="M50.5 14 L 28 7" class="run red-run"/>
+          <text x="18" y="23" class="pl">gap left by the full-back</text>
+        </svg>
+        <p class="cap">If the counter fails, the full-backs are 25 m upfield. Real teams get punished here. We have not checked whether the engine does: experiment 1 below.</p>
+      </div>
+    </div>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+        <marker id="arw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ffffff"/></marker>
+        <g id="pitch">
+          <rect x="-2" y="-2" width="109" height="72" style="fill:var(--grass)"/>
+          <g style="fill:var(--grass-2)"><rect x="0" y="0" width="10.5" height="68"/><rect x="21" y="0" width="10.5" height="68"/><rect x="42" y="0" width="10.5" height="68"/><rect x="63" y="0" width="10.5" height="68"/><rect x="84" y="0" width="10.5" height="68"/></g>
+          <g style="fill:none;stroke:var(--line);stroke-width:0.4"><rect x="0" y="0" width="105" height="68"/><line x1="52.5" y1="0" x2="52.5" y2="68"/><circle cx="52.5" cy="34" r="9.15"/><rect x="0" y="13.85" width="16.5" height="40.3"/><rect x="88.5" y="13.85" width="16.5" height="40.3"/><rect x="0" y="24.85" width="5.5" height="18.3"/><rect x="99.5" y="24.85" width="5.5" height="18.3"/></g>
+        </g>
+      </defs>
+    </svg>
+    <style>
+      .pitch .red circle { fill: var(--red-team); stroke: #fff; stroke-width: .5; }
+      .pitch .blue circle { fill: var(--blue-team); stroke: #fff; stroke-width: .5; }
+      .pitch .ball { fill: none; stroke: #fff; stroke-width: .7; stroke-dasharray: 1.6 1.2; marker-end: url(#arw); }
+      .pitch .run { fill: none; stroke: #fff; stroke-width: .6; marker-end: url(#arw); opacity: .9; }
+      .pitch .pl { font: 600 3px var(--font); fill: #fff; }
+    </style>
+  </section>
+
+  <section>
+    <div class="intro">
+      <h2>Does every plan have an answer?</h2>
+      <p class="muted">Each bar is a plan's <b>worst</b> result: its share of points against the opponent plan that does best against it. A healthy plan has some answer that holds it to 45% or less. A bar past 50% means nothing beats it.</p>
+    </div>
+    <div class="card">
+      <div class="keyrow" style="margin-bottom:14px">
+        <span class="key"><span class="swatch" style="background:var(--win)"></span>Has a clear answer (≤ 0.45)</span>
+        <span class="key"><span class="swatch" style="background:var(--weak)"></span>Only a weak answer (0.45–0.50)</span>
+        <span class="key"><span class="swatch" style="background:var(--lose)"></span>No answer (≥ 0.50)</span>
+      </div>
+      <div class="bars" id="worst-plan"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="intro">
+      <h2>The full table: build-up × block × after regain</h2>
+      <p class="muted">Each cell is the row plan's share of points against the column plan, from 200 side-swapped game pairs. Blue: the row wins. Red: the row loses. A box marks each row's worst matchup. Hover a cell for details.</p>
+    </div>
+    <div class="card">
+      <div class="keyrow" style="margin-bottom:12px" id="heat-key"></div>
+      <div class="scroll"><table class="heat" id="heat-plan"></table></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="intro">
+      <h2>Is it the combination, or Counter itself?</h2>
+      <p class="muted" id="h2h-text"></p>
+    </div>
+    <div class="card"><div class="h2h" id="h2h"></div></div>
+  </section>
+
+  <section>
+    <div class="intro">
+      <h2>Attack focus × defensive width</h2>
+      <p class="muted">The same test for where a team attacks and how wide it defends, with build-up, block and after-regain fixed at Mixed, Mid and Secure.</p>
+    </div>
+    <div class="card"><div class="bars" id="worst-focus"></div></div>
+    <div class="card"><div class="scroll"><table class="heat" id="heat-focus"></table></div></div>
+  </section>
+
+  <section class="sweep">
+    <div class="intro">
+      <h2>One order at a time</h2>
+      <p class="muted">A team that changes a single order against a team on the default plan (Mixed, Mid, Balanced, Balanced, Secure), 1,000 game pairs each. The shaded band, 0.35 to 0.65, is the allowed range.</p>
+    </div>
+    <div class="card"><div class="bars" id="sweep"></div></div>
+  </section>
+
+  <section>
+    <div class="intro"><h2>The problems we have</h2></div>
+    <div class="problems" id="problems"></div>
+  </section>
+
+  <section>
+    <div class="intro">
+      <h2>Five experiments before touching coefficients</h2>
+      <p class="muted">What each one would answer, what we already know, and what still has to be built in the lab.</p>
+    </div>
+    <div class="exp" id="experiments"></div>
+  </section>
+
+  <section>
+    <div class="intro"><h2>Balance check for 0.7.0</h2>
+      <p class="muted">Every line must pass before 0.7.0 is signed off.</p></div>
+    <div class="card scroll"><table class="checks" id="checks"></table></div>
+  </section>
+
+  <footer>
+    <p>Bots playing fixed plans, not human playtests. Both teams use the Balanced squad in 4-3-3. Every matchup is played with sides swapped on the same seeds.</p>
+    <p id="source"></p>
+  </footer>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+const DATA = /*DATA*/null;
+const NAMES = {
+  b: { S: 'Short', M: 'Mixed', D: 'Direct' },
+  p: { L: 'Low block', M: 'Mid block', H: 'High press' },
+  f: { L: 'left', C: 'centre', R: 'right', B: 'balanced' },
+  w: { N: 'narrow', B: 'balanced', W: 'wide' },
+  r: { C: 'Counter', S: 'Secure' },
+};
+const describe = code => {
+  const [b, p, fw, r] = code.split('-');
+  return `${NAMES.b[b]}, ${NAMES.p[p]}, ${NAMES.f[fw[0]]} focus, ${NAMES.w[fw[1]]} width, ${NAMES.r[r]}`;
+};
+const pct = v => Math.round(v * 100) + '%';
+const f2 = v => v.toFixed(2);
+const el = (tag, attrs = {}, html = '') => { const e = document.createElement(tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); e.innerHTML = html; return e; };
+
+function stats(m) {
+  return m.plans.map((plan, i) => {
+    let worst = 2, by = null, sum = 0;
+    m.share[i].forEach((s, j) => { sum += s; if (j !== i && s < worst) { worst = s; by = m.plans[j]; } });
+    const w = (m.equilibrium.find(e => e.plan === plan) || {}).weight || 0;
+    return { plan, worst, by, mean: sum / m.plans.length, weight: w };
+  });
+}
+const cls = v => v <= 0.45 ? 'ok' : v < 0.5 ? 'weak' : 'none';
+const verdictWord = v => v <= 0.45 ? 'clear answer' : v < 0.5 ? 'weak answer' : 'no answer';
+
+function worstBars(id, m) {
+  const host = document.getElementById(id);
+  const lo = 0.2, hi = 0.65, x = v => ((Math.min(Math.max(v, lo), hi) - lo) / (hi - lo)) * 100;
+  const rows = stats(m).sort((a, b) => b.worst - a.worst);
+  rows.forEach(r => {
+    const row = el('div', { class: 'bar-row', tabindex: '0', 'data-tip': `<b>${r.plan}</b> · ${describe(r.plan)}<br>Worst result ${f2(r.worst)} against ${r.by}<br>Average ${f2(r.mean)} · equilibrium weight ${pct(r.weight)}` });
+    row.append(el('span', { class: 'name' }, r.plan));
+    const t = el('div', { class: 'track' });
+    t.append(el('div', { class: 'rule solid', style: `left:${x(0.5)}%` }));
+    t.append(el('div', { class: 'rule', style: `left:${x(0.45)}%` }));
+    t.append(el('div', { class: `bar ${cls(r.worst)}`, style: `width:${x(r.worst)}%` }));
+    row.append(t);
+    row.append(el('span', { class: 'note' }, `<b>${f2(r.worst)}</b> · ${verdictWord(r.worst)}`));
+    host.append(row);
+  });
+  const axis = el('div', { class: 'axis' }); axis.append(el('span'));
+  const ticks = el('div', { class: 'ticks' });
+  [0.2, 0.3, 0.4, 0.45, 0.5, 0.6].forEach(v => ticks.append(el('span', { style: `left:${x(v)}%` }, v === 0.45 ? '0.45 target' : f2(v))));
+  axis.append(ticks); axis.append(el('span')); host.append(axis);
+}
+
+function cellColor(v) {
+  const t = Math.min(1, Math.abs(v - 0.5) / 0.25);
+  const pole = v >= 0.5 ? 'var(--win)' : 'var(--lose)';
+  return { bg: `color-mix(in oklab, ${pole} ${Math.round(t * 88)}%, var(--mid))`, fg: t > 0.55 ? '#ffffff' : 'var(--ink)' };
+}
+
+function heat(id, m, highlight) {
+  const tbl = document.getElementById(id);
+  const s = stats(m);
+  const head = el('thead'); const hr = el('tr'); hr.append(el('th'));
+  m.plans.forEach(p => hr.append(el('th', { scope: 'col' }, p)));
+  hr.append(el('th', { scope: 'col' }, 'worst')); head.append(hr); tbl.append(head);
+  const body = el('tbody');
+  m.plans.forEach((p, i) => {
+    const tr = el('tr', p === highlight ? { class: 'hl' } : {});
+    tr.append(el('th', { scope: 'row' }, p));
+    m.share[i].forEach((v, j) => {
+      const c = cellColor(v);
+      const isMin = j !== i && m.plans[j] === s[i].by;
+      const td = el('td', { class: (i === j ? 'self ' : '') + (isMin ? 'minc' : ''), style: `background:${c.bg};color:${c.fg}`,
+        'data-tip': i === j ? `<b>${p}</b> against itself: 0.50 by construction` : `<b>${p}</b> vs <b>${m.plans[j]}</b><br>${describe(p)}<br>vs ${describe(m.plans[j])}<br>Row takes ${pct(v)} of the points` }, f2(v).slice(1));
+      tr.append(td);
+    });
+    tr.append(el('td', { class: 'sum' }, f2(s[i].worst).slice(1)));
+    body.append(tr);
+  });
+  tbl.append(body);
+}
+
+function render() {
+  const P = DATA.plan, F = DATA.focus;
+  const sp = stats(P), sf = stats(F);
+  const top = [...sp].sort((a, b) => b.worst - a.worst)[0];
+  const answered = sp.filter(r => r.worst <= 0.45).length;
+  const counter = DATA.gate.sweep.find(s => s.value === 'COUNTER');
+  document.getElementById('evidence').textContent = `Plan ${top.plan} (${describe(top.plan)}) takes at least ${pct(top.worst)} of the points against every other plan.`;
+  const v = document.getElementById('verdict');
+  [[f2(top.worst), `Worst result of <code>${top.plan}</code>. To have an answer it needs 0.45 or less.`],
+   [pct(top.weight), `How often a perfectly rational player picks it. A healthy game mixes at least three plans, none above 50%.`],
+   [`${answered} of ${sp.length}`, `Plans that some opponent plan clearly beats. Every plan should be in this group.`],
+   [f2(counter.share), `Counter after regain on its own, against the default plan. The limit is 0.65.`]]
+    .forEach(([n, t]) => { const c = el('div', { class: 'card' }); c.append(el('div', { class: 'big' }, n)); c.append(el('p', { class: 'muted' }, t)); v.append(c); });
+
+  worstBars('worst-plan', P);
+  worstBars('worst-focus', F);
+  const key = document.getElementById('heat-key');
+  [[0.75, 'Row wins clearly'], [0.6, 'Row edges it'], [0.5, 'Even'], [0.4, 'Row edges it less'], [0.25, 'Row loses clearly']].forEach(([x, t]) => {
+    const c = cellColor(x); key.append(el('span', { class: 'key' }, `<span class="swatch" style="background:${c.bg}"></span>${f2(x)} · ${t}`));
+  });
+  heat('heat-plan', P, top.plan);
+  heat('heat-focus', F, [...sf].sort((a, b) => b.worst - a.worst)[0].plan);
+
+  // Counter vs Secure, same build-up and block, head to head
+  const idx = c => P.plans.indexOf(c);
+  const h = document.getElementById('h2h');
+  h.append(el('div', { class: 'hd' }, ''));
+  ['L', 'M', 'H'].forEach(p => h.append(el('div', { class: 'hd' }, NAMES.p[p])));
+  let wins = 0, total = 0, best = null;
+  ['S', 'M', 'D'].forEach(b => {
+    h.append(el('div', { class: 'hd', style: 'text-align:right' }, NAMES.b[b]));
+    ['L', 'M', 'H'].forEach(p => {
+      const val = P.share[idx(`${b}-${p}-BB-C`)][idx(`${b}-${p}-BB-S`)];
+      total++; if (val > 0.5) wins++; if (!best || val > best.val) best = { val, b, p };
+      const c = cellColor(val);
+      h.append(el('div', { style: `background:${c.bg};color:${c.fg}`, 'data-tip': `${NAMES.b[b]}, ${NAMES.p[p]}: Counter takes ${pct(val)} of the points against Secure` }, f2(val)));
+    });
+  });
+  document.getElementById('h2h-text').innerHTML = `Same build-up and block, only the after-regain order differs: each cell is Counter's share of points against Secure. Counter wins ${wins} of ${total}, most with ${NAMES.b[best.b]} and a ${NAMES.p[best.p]} (${f2(best.val)}). So Counter is strong on its own; Direct and a Mid block make it stronger.`;
+
+  // single controls
+  const sw = document.getElementById('sweep');
+  const lo = 0.25, hi = 0.8, x = v => ((v - lo) / (hi - lo)) * 100;
+  const label = { buildUp: 'Build-up', defensivePosture: 'Block', attackFocus: 'Focus', defensiveWidth: 'Width', afterRegain: 'After regain', targetedOrder: 'Targeted order' };
+  const pretty = s => ({ TARGET_CB: 'Target CB', MARK_STRIKER: 'Mark striker' })[s] || s.toLowerCase().replace(/^./, c => c.toUpperCase());
+  DATA.gate.sweep.forEach(s => {
+    const out = s.share < 0.35 || s.share > 0.65;
+    const row = el('div', { class: 'bar-row', tabindex: '0', 'data-tip': `${label[s.control]}: ${pretty(s.value)}<br>${pct(s.share)} of points against the default plan${out ? '<br><b>Outside the 0.35–0.65 range</b>' : ''}` });
+    row.append(el('span', {}, `${label[s.control]}: ${pretty(s.value)}`));
+    const t = el('div', { class: 'track' });
+    t.append(el('div', { class: 'band', style: `left:${x(0.35)}%;width:${x(0.65) - x(0.35)}%` }));
+    t.append(el('div', { class: 'rule solid', style: `left:${x(0.5)}%` }));
+    t.append(el('div', { class: 'dotmark', style: `left:${x(s.share)}%;background:${out ? 'var(--lose)' : 'var(--win)'}` }));
+    row.append(t);
+    row.append(el('span', { class: 'note', style: 'display:inline' }, `<b>${f2(s.share)}</b>${out ? ' ✕' : ''}`));
+    sw.append(row);
+  });
+  const axis = el('div', { class: 'axis' }); axis.append(el('span'));
+  const ticks = el('div', { class: 'ticks' });
+  [0.3, 0.35, 0.5, 0.65, 0.75].forEach(v => ticks.append(el('span', { style: `left:${x(v)}%` }, f2(v))));
+  axis.append(ticks); axis.append(el('span')); sw.append(axis);
+
+  // problems
+  const high = DATA.gate.sweep.find(s => s.value === 'HIGH');
+  const wide = DATA.gate.sweep.find(s => s.value === 'WIDE');
+  const fTop = [...sf].sort((a, b) => b.worst - a.worst)[0];
+  const problems = [
+    ['', `One plan has no answer`, `${top.plan} (${describe(top.plan)}) never loses on average. The equilibrium puts ${pct(top.weight)} on it, so the hidden-orders guessing game is solved: pick it every time.`],
+    ['', `Counter is too strong on its own`, `Counter after regain takes ${pct(counter.share)} of points against the default, above the 65% limit. It is in the dominant plan of every table since 0.6.0. Making the press cost stamina in 0.7.0 made it stronger, because a tired, beaten press is what a counter attacks.`],
+    ['', `A failed counter may cost nothing`, `Counter sends full-backs and midfielders 25 m forward for 12 s. We have not measured what happens when the ball is lost in that window. This is the most likely missing cost.`],
+    ['', `Attack focus and width have no clear winner either`, `The best focus plan, ${fTop.plan}, has a worst result of ${f2(fTop.worst)}; the target is 0.45. Wide defending is weak on its own (${f2(wide.share)}).`],
+    ['minor', `High press is now close to the floor`, `High press alone takes ${f2(high.share)}, just inside the 0.35 limit. Stamina costs bite as intended but may now be slightly too strong.`],
+    ['minor', `The tuning search chased noise`, `It judged each pairing on 30 game pairs (about ±0.06) against a 0.45 limit. At full size its "pass" disappeared. A rerun needs 150+ pairs per pairing, about 6–8 hours.`],
+  ];
+  const pr = document.getElementById('problems');
+  problems.forEach(([k, t, d]) => { const c = el('div', { class: `card problem ${k}` }); c.append(el('div', { class: 'stripe' })); const b = el('div'); b.append(el('h3', {}, t)); b.append(el('p', { class: 'muted' }, d)); c.append(b); pr.append(c); });
+
+  // experiments
+  const ex = [
+    ['1 · What a failed counter costs', 'open', 'Not measured', 'Whether losing the ball during a counter is punished: shots and goals conceded within 30 s, where the full-backs were, compared with Secure.',
+      'Nothing direct. Counter wins its head-to-head against Secure in ' + wins + ' of ' + total + ' build-up × block pairs.',
+      'A new lab metric over existing match events: every loss inside the 12 s window, positions of the pushed players, the opponent’s next 30 s. About half a day.'],
+    ['2 · How efficient Direct passing is', 'open', 'Partly known', 'Long-ball completion, second balls won, possession length and chance quality, split by the opponent’s block.',
+      'Completion by pass type for the whole match (all plans mixed). Direct’s single-order result: ' + f2(DATA.gate.sweep.find(s => s.value === 'DIRECT').share) + '.',
+      'Split the existing pass and possession measures by plan and by opponent block. Second-ball recovery after long passes is new.'],
+    ['3 · Where a mid block is weak', 'open', 'Partly known', 'How possession teams get through it: final-third and box entries, overloads, chance quality, against Low and High for comparison.',
+      'Results only: the table above shows who beats Mid plans, not how.',
+      'Entry and overload counts per possession, by the defender’s block. Overloads need a definition first (attackers vs defenders near the ball).'],
+    ['4 · Whether the combination is the problem', 'good', 'Answered from the tables', 'Whether Direct, Mid and Counter only dominate together.',
+      'Counter is strong with every build-up and block (the 3 × 3 grid above). Direct and a Mid block add to it. So it is mostly Counter itself, made worse by the combination.',
+      'Nothing to build. The answer points back to experiment 1.'],
+    ['5 · Player profiles and fatigue', 'open', 'Partly known', 'Whether a strong target striker makes Direct better, and whether a weak passing side struggles with Short.',
+      'Three squads (Balanced, Possession, Counter) are level on the default plan. Heading now exists, so a target striker is possible. Energy by block is measured.',
+      'Rerun the plan table with each squad, and add a test squad with a target striker. Squads must stay fair: no permanent stat advantage in ranked play.'],
+  ];
+  const eh = document.getElementById('experiments');
+  ex.forEach(([t, k, st, q, known, build]) => {
+    const c = el('div', { class: 'card' });
+    const r = el('div', { class: 'row' }); r.append(el('h3', {}, t)); r.append(el('span', { class: `tag ${k}` }, `<span class="dot"></span>${st}`)); c.append(r);
+    c.append(el('dl', {}, `<dt>Question</dt><dd>${q}</dd><dt>What we know</dt><dd>${known}</dd><dt>What to build</dt><dd>${build}</dd>`));
+    eh.append(c);
+  });
+
+  const ch = document.getElementById('checks');
+  ch.append(el('tr', {}, '<th>Check</th><th>Result</th><th>Pass</th>'));
+  DATA.gate.checks.forEach(c => ch.append(el('tr', {}, `<td>${c.check}</td><td>${c.result}</td><td><span class="tag ${c.pass ? 'good' : 'bad'}"><span class="dot"></span>${c.pass ? 'Pass' : 'Fail'}</span></td>`)));
+  document.getElementById('source').textContent = `Tables: ${P.header.replace(/\.$/, '').replace(/`/g, '')}. Single orders and checks: lab gate, 1,000 pairs per order, 200 per table cell on tuning and holdout seeds.`;
+}
+
+if (DATA) render();
+
+const tip = document.getElementById('tip');
+const show = (e, target) => {
+  tip.innerHTML = target.dataset.tip; tip.hidden = false;
+  const r = tip.getBoundingClientRect();
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 14;
+  tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+};
+document.addEventListener('pointermove', e => { const t = e.target.closest('[data-tip]'); if (t) show(e, t); else tip.hidden = true; });
+document.addEventListener('focusin', e => { const t = e.target.closest('[data-tip]'); if (t) { const r = t.getBoundingClientRect(); show({ clientX: r.left, clientY: r.bottom }, t); } });
+document.addEventListener('focusout', () => { tip.hidden = true; });
+</script>

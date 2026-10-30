@@ -21,6 +21,10 @@ final class Body {
     boolean sprinting;
     /** This assignment's target must not be moved by teammate spacing: the engaging presser or a man-marker (D-080). */
     boolean anchored;
+    /** Pressing the ball in this assignment (D-080 roles). */
+    boolean pressing;
+    /** Left behind by the ball while pressing: reacts late on his next move (D-083). */
+    boolean bypassed;
     boolean tiringReported;
     /** Last movement step, for the viewer track only: seconds before moving off and speed in m/s. */
     double motionDelay;

@@ -35,27 +35,35 @@ import java.util.function.UnaryOperator;
  * </pre>
  */
 public final class Lab {
-    static final List<String> SUITES = List.of("side-bias", "squads", "formations", "policies", "policies-holdout", "sweep", "matrix", "matrix-focus", "realism", "marking", "scales");
+    static final List<String> SUITES = List.of("side-bias", "squads", "formations", "policies", "policies-holdout", "sweep", "matrix", "matrix-focus", "realism", "marking", "scales", "gate");
     static final long HOLDOUT_SEED = 1_000_001;
 
     private Lab() {
     }
 
     public static void main(String[] args) throws IOException {
-        if (args.length == 0) throw new IllegalArgumentException("Usage: <suite|all> [--pairs N] [--base-seed S] [--out DIR]; suites " + SUITES);
+        if (args.length == 0) throw new IllegalArgumentException("Usage: <suite|all|tune> [--pairs N] [--base-seed S] [--out DIR] [--matrix-pairs N] [--passes N] [--confirm-pairs N]; suites " + SUITES + ", on request: tune, answers, regain-h2h, transitions, d085, d085-parts, d086, d086-realism, validate216");
         String which = args[0];
         int pairs = 500;
         long baseSeed = 1;
+        int matrixPairs = 30;
+        int passes = 2;
+        int confirmPairs = 400;
         Path out = Path.of("reports/week3");
         for (int i = 1; i + 1 < args.length; i += 2) {
             switch (args[i]) {
                 case "--pairs" -> pairs = Integer.parseInt(args[i + 1]);
                 case "--base-seed" -> baseSeed = Long.parseLong(args[i + 1]);
                 case "--out" -> out = Path.of(args[i + 1]);
+                case "--matrix-pairs" -> matrixPairs = Integer.parseInt(args[i + 1]);
+                case "--passes" -> passes = Integer.parseInt(args[i + 1]);
+                case "--confirm-pairs" -> confirmPairs = Integer.parseInt(args[i + 1]);
                 default -> throw new IllegalArgumentException("Unknown option " + args[i]);
             }
         }
         EngineBalanceConfig config = EngineBalanceConfig.defaults();
+        boolean failed = false;
+        // `tune` is a search, not a report, so `all` leaves it out.
         for (String suite : which.equals("all") ? SUITES : List.of(which)) {
             long start = System.nanoTime();
             long seed = suite.equals("policies-holdout") ? HOLDOUT_SEED : baseSeed;
@@ -63,6 +71,18 @@ public final class Lab {
             String header = String.format(Locale.ROOT, "engine `%s`, balance `%s`, config hash `%s`, %s, base seed %d.",
                     Squads.ENGINE_VERSION, config.version(), config.hash().substring(0, 16), sample, seed);
             if (suite.equals("sweep")) runSweep(out.resolve(suite), header, pairs, seed, config);
+            else if (suite.equals("tune")) Tuner.run(out.resolve(suite), header, pairs, matrixPairs, passes, seed, config);
+            else if (suite.equals("answers")) Investigation.answers(out.resolve(suite), header, pairs, confirmPairs, seed, HOLDOUT_SEED, config);
+            else if (suite.equals("regain-h2h")) Investigation.regainHeadToHead(out.resolve(suite), header, pairs, seed, config);
+            else if (suite.equals("validate216")) Validation216.run(out.resolve(suite), header, pairs, confirmPairs, config);
+            else if (suite.equals("d085-parts")) D085Variants.parts(out.resolve(suite), header, seed, config);
+            else if (suite.equals("d085")) D085Variants.run(out.resolve(suite), suite, header, pairs, seed, D085Variants.variants(config));
+            else if (suite.equals("d086")) D085Variants.run(out.resolve(suite), suite, header, pairs, seed, D085Variants.stages(config));
+            else if (suite.equals("d086-realism")) D085Variants.realism(out.resolve(suite), header, seed, D085Variants.stages(config));
+            else if (suite.equals("transitions-baseline")) Investigation.transitions(out.resolve(suite), header, pairs, seed,
+                    D085Variants.off(config, "overload", "p1", "p2", "p3"));
+            else if (suite.equals("transitions")) Investigation.transitions(out.resolve(suite), header, pairs, seed, config);
+            else if (suite.equals("gate")) failed |= !BalanceGate.run(out.resolve(suite), header, pairs, seed, HOLDOUT_SEED, config);
             else if (suite.equals("matrix")) PayoffMatrix.run(out.resolve(suite), suite, PayoffMatrix.plans(), header, pairs, seed, config);
             else if (suite.equals("realism")) Realism.run(out.resolve(suite), header, pairs, seed, config);
             else if (suite.equals("scales")) Scales.run(out.resolve(suite), header, pairs, seed, config);
@@ -70,6 +90,7 @@ public final class Lab {
             else runSuite(suite, matchups(suite), out.resolve(suite), header, pairs, seed, config);
             System.out.printf(Locale.ROOT, "%-17s done in %.1fs -> %s%n", suite, (System.nanoTime() - start) / 1e9, out.resolve(suite));
         }
+        if (failed) System.exit(1);
     }
 
     static List<Matchup> matchups(String suite) {

@@ -2,6 +2,7 @@ package com.tacticalarena.engine.sim;
 
 import com.tacticalarena.engine.config.EngineBalanceConfig;
 import com.tacticalarena.engine.model.Ball;
+import com.tacticalarena.engine.model.PendingRestart;
 import com.tacticalarena.engine.model.Band;
 import com.tacticalarena.engine.model.Broadcast;
 import com.tacticalarena.engine.model.Broadcast.Phase;
@@ -16,6 +17,7 @@ import com.tacticalarena.engine.model.PrivateAudit;
 import com.tacticalarena.engine.model.ReplayFrame;
 import com.tacticalarena.engine.model.RoundSummary;
 import com.tacticalarena.engine.model.TeamId;
+import com.tacticalarena.engine.model.TeamTactics;
 import com.tacticalarena.engine.pitch.FormationSlot;
 import com.tacticalarena.engine.pitch.Formations;
 import com.tacticalarena.engine.pitch.Pitch;
@@ -85,6 +87,8 @@ final class Sim {
     /** The defender carrying out each team's man-marking order this round (D-077), by team ordinal. */
     private final Body[] markers = new Body[2];
     private TeamId cornerTeam;
+    /** Set when the round ends while a restart is being set up; carried into the next round (D-084). */
+    private PendingRestart pendingRestart;
     private String setPieceKind;
     private boolean setPieceHeader;
 
@@ -125,9 +129,13 @@ final class Sim {
 
     /** Sum of nearby opponents' closing pressure on a footballer; 0 = unpressed, ~1 = tightly pressed. */
     double pressureOn(Body b) {
-        return pressureAt(b.team.opponent(), b.x, b.y);
+        return pressureAt(b.team.opponent(), b.x, b.y, b);
     }
 
+    /**
+     * Pressure counting every nearby opponent in full, whichever way he faces. Chance quality uses this, as calibrated:
+     * D-085 changes how the ball is moved, not how good a shot is.
+     */
     double pressureAt(TeamId pressingTeam, double x, double y) {
         double radius = config.pressing().radiusMeters();
         double engaged = config.pressing().engagedMeters();
@@ -135,10 +143,108 @@ final class Sim {
         for (Body o : team(pressingTeam)) {
             if (o.keeper()) continue;
             double d = Pitch.meters(o.x, o.y, x, y);
-            double closeness = Pitch.clamp((radius - d) / (radius - engaged), 0, 1);
-            total += closeness * (0.5 + o.defending() / 200.0) * o.fitness();
+            total += Pitch.clamp((radius - d) / (radius - engaged), 0, 1) * (0.5 + o.defending() / 200.0) * o.fitness();
         }
         return total;
+    }
+
+    /** Shot pressure on a footballer: {@link #pressureAt(TeamId, double, double)} at his spot. */
+    double shotPressureOn(Body b) {
+        return pressureAt(b.team.opponent(), b.x, b.y);
+    }
+
+    /**
+     * Pressure on passing, receiving and carrying (D-085): a defender the play has gone past counts less.
+     *
+     * @param attacker the player on the ball (or arriving) at the spot, whom a beaten defender has to chase; null for none
+     */
+    double pressureAt(TeamId pressingTeam, double x, double y, Body attacker) {
+        double radius = config.pressing().radiusMeters();
+        double engaged = config.pressing().engagedMeters();
+        double total = 0;
+        for (Body o : team(pressingTeam)) {
+            if (o.keeper()) continue;
+            double d = Pitch.meters(o.x, o.y, x, y);
+            double closeness = Pitch.clamp((radius - d) / (radius - engaged), 0, 1);
+            if (closeness > 0) total += closeness * (0.5 + o.defending() / 200.0) * o.fitness() * facing(o, x, attacker);
+        }
+        return total;
+    }
+
+    /**
+     * D-085: how much of a defender still counts at a spot. 1 when he is goal-side of it; when the play has gone past
+     * him, {@code chaseWeight} scaled by his pace against the attacker's; linear in between.
+     */
+    double facing(Body defender, double x, Body attacker) {
+        EngineBalanceConfig.Transitions tr = config.transitions();
+        if (tr.chaseWeight() >= 1) return 1;
+        TeamId attacking = defender.team.opponent();
+        double goalSideM = (Pitch.rel(attacking, defender.x) - Pitch.rel(attacking, x)) * Pitch.LENGTH_M / Pitch.SIZE;
+        double goalSide = Pitch.clamp(0.5 + goalSideM / (2 * tr.sideMeters()), 0, 1);
+        double chase = tr.chaseWeight();
+        if (attacker != null) {
+            chase *= Pitch.clamp(defender.pace() * defender.fitness() / Math.max(1.0, attacker.pace() * attacker.fitness()),
+                    tr.chasePaceMin(), tr.chasePaceMax());
+        }
+        chase = Math.min(1, chase);
+        return chase + (1 - chase) * goalSide;
+    }
+
+    /** D-085: success-logit shift for an action ending at (x, y) with {@code onBall} on the ball there; 0 when even. */
+    double localEdge(Body onBall, double x, double y) {
+        double perPlayer = config.transitions().perPlayer();
+        return perPlayer == 0 ? 0 : perPlayer * localBalance(onBall, x, y);
+    }
+
+    /**
+     * D-085: attackers minus defenders within {@code localRadiusMeters} of (x, y), capped at ±cap. Attackers are
+     * {@code onBall} plus teammates he has an open lane to, weighted by ability and fitness; defenders are weighted by
+     * ability, fitness and how goal-side they are ({@link #facing}).
+     */
+    double localBalance(Body onBall, double x, double y) {
+        EngineBalanceConfig.Transitions tr = config.transitions();
+        double radius = tr.localRadiusMeters();
+        double attackers = (0.5 + onBall.ballControl() / 200.0) * onBall.fitness();
+        for (Body a : team(onBall.team)) {
+            if (a == onBall || a.keeper()) continue;
+            if (Pitch.meters(a.x, a.y, x, y) > radius) continue;
+            if (laneOpenness(onBall.team, x, y, a.x, a.y) < tr.supportLaneOpen()) continue;
+            attackers += (0.5 + a.ballControl() / 200.0) * a.fitness();
+        }
+        double defenders = 0;
+        for (Body d : team(onBall.team.opponent())) {
+            if (d.keeper() || Pitch.meters(d.x, d.y, x, y) > radius) continue;
+            defenders += (0.5 + d.defending() / 200.0) * d.fitness() * facing(d, x, onBall);
+        }
+        return Pitch.clamp(attackers - defenders, -tr.cap(), tr.cap());
+    }
+
+    /** Outfielders of {@code team} between {@code relX} (in that team's frame) and their own goal, not counting {@code except}. */
+    int goalSideCount(TeamId team, double relX, Body except) {
+        int n = 0;
+        for (Body b : team(team)) {
+            if (b != except && !b.keeper() && b.relX() < relX) n++;
+        }
+        return n;
+    }
+
+    /** D-088: {@code team} has fewer than {@code settledCover} outfielders goal-side of the ball. */
+    boolean unsettled(TeamId team) {
+        return goalSideCount(team, Pitch.rel(team, ballX), null) < config.regainOrders().settledCover();
+    }
+
+    /**
+     * Whether {@code team} is in its after-regain mode. The window is {@code regainWindowSeconds}; with D-088 COUNTER's
+     * fast-attack mode also ends as soon as the opponent has settled.
+     */
+    boolean inRegainMode(TeamId team) {
+        if (secondsSinceRegain(team) > config.choice().regainWindowSeconds()) return false;
+        if (config.regainOrders().conditional() == 0) return true;
+        return orders.get(team).tactics().afterRegain() != TeamTactics.AfterRegain.COUNTER || unsettled(team.opponent());
+    }
+
+    void markRegain(TeamId team) {
+        lastRegain[team.ordinal()] = t;
     }
 
     /**
@@ -158,9 +264,13 @@ final class Sim {
     }
 
     double laneOpenness(Body passer, double toX, double toY) {
+        return laneOpenness(passer.team, passer.x, passer.y, toX, toY);
+    }
+
+    double laneOpenness(TeamId passing, double fromX, double fromY, double toX, double toY) {
         double closest = Double.MAX_VALUE;
-        for (Body o : team(passer.team.opponent())) {
-            closest = Math.min(closest, Pitch.metersToSegment(o.x, o.y, passer.x, passer.y, toX, toY));
+        for (Body o : team(passing.opponent())) {
+            closest = Math.min(closest, Pitch.metersToSegment(o.x, o.y, fromX, fromY, toX, toY));
         }
         return Pitch.clamp(closest / config.passing().laneOpenMeters(), 0, 1);
     }
@@ -228,8 +338,14 @@ final class Sim {
         else if (t == MatchState.HALF_TIME_SECONDS) kickoff(start.firstHalfKickoff().opponent());
         else if (holder == null) kickoff(t < MatchState.HALF_TIME_SECONDS ? start.firstHalfKickoff()
                 : start.firstHalfKickoff().opponent());
+        boolean resume = start.pendingRestart() != null && t != 0 && t != MatchState.HALF_TIME_SECONDS;
         frame(events.isEmpty() ? "r" + start.roundIndex() + "-start" : lastEventId());
         broadcast.start();
+        // The set-up walk is watched like any other, so it resumes after the track has started (D-084).
+        if (resume) {
+            resumeRestart(start.pendingRestart());
+            frame(lastEventId());
+        }
         while (t < endSecond) step();
         broadcast.finish();
     }
@@ -249,6 +365,7 @@ final class Sim {
 
         Restart restart = resolve(h, o, roll);
         Positioning.standOffCarrier(this);
+        if (restart == Restart.NONE && possession == stepTeam) Positioning.markBypassed(this);
         recordDecision(events.get(firstEvent).id(), h, options, probabilities, chosen, o.success(), roll);
         advance(duration(o.kind()), stepTeam, stepBallX);
         applyRestart(restart);
@@ -622,7 +739,7 @@ final class Sim {
         SortedMap<String, Object> e = new TreeMap<>();
         e.put("distanceMeters", r1(o.lengthM()));
         e.put("lateralMeters", r1(Math.abs(h.relY() - 5000) * Pitch.WIDTH_M / Pitch.SIZE));
-        e.put("pressure", r3(pressureOn(h)));
+        e.put("pressure", r3(shotPressureOn(h)));
         e.put("chanceQuality", r3(o.chanceQuality()));
         int blockers = shotBlockers(attack, h.relX(), h.relY());
         e.put("blockers", blockers);
@@ -667,7 +784,7 @@ final class Sim {
         if (!held) sv.put("parriedOut", parriedOut);
         emit(EventType.SAVE, attack.opponent(), keeper, h, point(keeper.x, keeper.y), point(keeper.x, keeper.y), shotId, sv);
         if (held) {
-            lastRegain[attack.opponent().ordinal()] = t;
+            markRegain(attack.opponent());
             giveBall(keeper, keeper.x, keeper.y);
             return Restart.KEEPER_HOLD;
         }
@@ -706,7 +823,7 @@ final class Sim {
         collect(winner, x, y);
         emit(type, winner.team, winner, null, from, point(winner.x, winner.y), causeId, e);
         stats.lostByBand[loser.ordinal()] = stats.lostByBand[loser.ordinal()].plus(lostBand);
-        lastRegain[winner.team.ordinal()] = t;
+        markRegain(winner.team);
     }
 
     /**
@@ -724,6 +841,32 @@ final class Sim {
     }
 
     /** The ball waits at (x, y) for {@code taker}, who walks there before the restart is taken. */
+    /**
+     * True (and the restart is carried into the next round) when the round ended before this restart's set-up was
+     * done, so it is not taken wherever the taker stands (D-084).
+     */
+    private boolean cutShort(Restart restart, Body taker, double spotX, double spotY) {
+        if (t < endSecond) return false;
+        pendingRestart = new PendingRestart(restart.name(), taker.id(), round(spotX), round(spotY));
+        // The ball stays on its spot; the taker is still walking to it.
+        ballX = spotX;
+        ballY = spotY;
+        return true;
+    }
+
+    /** Start of a round that inherited a restart still being set up: the same taker resumes it at the same spot. */
+    private void resumeRestart(PendingRestart p) {
+        Body taker = byId.get(p.takerId());
+        Restart restart = Restart.valueOf(p.restart());
+        if (restart == Restart.FREE_KICK) {
+            giveBall(taker, p.spotX(), p.spotY());
+        } else {
+            placeRestartBall(taker, p.spotX(), p.spotY());
+        }
+        if (restart == Restart.CORNER) cornerTeam = taker.team;
+        applyRestart(restart);
+    }
+
     private void placeRestartBall(Body taker, double x, double y) {
         holder = taker;
         possession = taker.team;
@@ -826,8 +969,11 @@ final class Sim {
             case THROW_IN -> {
                 broadcast.phase(Phase.THROW_IN, possession);
                 exclude(possession, config.restarts().throwInDistanceMeters());
+                double spotX = restartSpotX;
+                double spotY = restartSpotY;
                 walkUntilTaken(tm.throwIn());
                 waitForDistance();
+                if (cutShort(Restart.THROW_IN, holder, spotX, spotY)) return;
                 restartEvent("THROW_IN", holder);
             }
             case OFFSIDE -> {
@@ -872,7 +1018,6 @@ final class Sim {
     }
 
     private void corner(TeamId attack) {
-        stats.corners[attack.ordinal()]++;
         double flagY = Pitch.rel(attack, Pitch.rel(attack, ballY) < 5000 ? 50 : Pitch.SIZE - 50);
         double flagX = Pitch.rel(attack, Pitch.SIZE - 50);
         Body taker = Positioning.nearest(team(attack).stream().filter(b -> !b.keeper()).toList(), flagX, flagY);
@@ -883,6 +1028,8 @@ final class Sim {
         walkUntilTaken(config.setPieces().cornerSeconds());
         waitForDistance();
         setPieceSetup = null;
+        if (cutShort(Restart.CORNER, taker, flagX, flagY)) return;
+        stats.corners[attack.ordinal()]++;
         restartEvent("CORNER", taker);
         delivery(attack, taker, "CORNER");
     }
@@ -905,7 +1052,7 @@ final class Sim {
                 - sp.arrivalGapPerMeter() * gap);
         boolean won = rng.next() < p;
         Option cross = new Option(Option.Kind.CROSS, attacker, x, y, Pitch.meters(taker.x, taker.y, x, y),
-                laneOpenness(taker, x, y), pressureOn(attacker), 0, 0, p, 0);
+                laneOpenness(taker, x, y), shotPressureOn(attacker), 0, 0, p, 0);
         SortedMap<String, Object> e = passEvidence(taker, cross);
         e.put("receiverPressure", r3(cross.receiverPressure()));
         e.put("setPiece", kind);
@@ -936,12 +1083,15 @@ final class Sim {
         EngineBalanceConfig.SetPieces sp = config.setPieces();
         Body taker = holder;
         TeamId attack = taker.team;
+        double spotX = ballX;
+        double spotY = ballY;
         broadcast.phase(Phase.FREE_KICK, attack);
         exclude(attack, config.restarts().freeKickDistanceMeters());
         boolean dangerous = taker.relX() >= sp.freeKickMinRelX() && Math.abs(taker.relY() - 5000) <= sp.freeKickMaxLateral();
         if (!dangerous) {
             walk(sp.freeKickSeconds());
             waitForDistance();
+            if (cutShort(Restart.FREE_KICK, taker, spotX, spotY)) return;
             restartEvent("FREE_KICK", taker);
             return;
         }
@@ -949,6 +1099,7 @@ final class Sim {
             // The wall forms 9.15 m away while the taker waits over the ball.
             walk(sp.freeKickSeconds());
             waitForDistance();
+            if (cutShort(Restart.FREE_KICK, taker, spotX, spotY)) return;
             restartEvent("FREE_KICK", taker);
             shootSetPiece(taker, "FREE_KICK", false);
         } else {
@@ -956,6 +1107,7 @@ final class Sim {
             walk(sp.freeKickSeconds());
             waitForDistance();
             setPieceSetup = null;
+            if (cutShort(Restart.FREE_KICK, taker, spotX, spotY)) return;
             restartEvent("FREE_KICK", taker);
             delivery(attack, taker, "FREE_KICK");
         }
@@ -967,6 +1119,7 @@ final class Sim {
         broadcast.phase(Phase.PENALTY, taker.team);
         onlyTakerMoves = true;
         walkUntilTaken(config.setPieces().penaltySeconds());
+        if (cutShort(Restart.PENALTY, taker, restartSpotX, restartSpotY)) return;
         restartEvent("PENALTY", taker);
         shootSetPiece(taker, "PENALTY", false);
     }
@@ -1116,12 +1269,14 @@ final class Sim {
             String role = Formations.slots(orders.get(b.team).formation()).get(p.slot()).role();
             players.add(new PlayerState(p.id(), p.name(), p.teamId(), p.position(), p.slot(), role,
                     Pitch.zoneOf(b.team, x, y), x, y, (int) Math.round(Math.max(0, Math.min(10000, b.energy))),
-                    p.attributes()));
+                    p.attributes(), p.naturalPosition()));
         }
-        Ball ball = holder == null ? new Ball(round(ballX), round(ballY), null)
+        Ball ball = pendingRestart != null ? new Ball(pendingRestart.spotX(), pendingRestart.spotY(), pendingRestart.takerId())
+                : holder == null ? new Ball(round(ballX), round(ballY), null)
                 : new Ball(round(holder.x), round(holder.y), holder.id());
         return new MatchState(start.engineVersion(), start.balanceVersion(), start.roundIndex() + 1, endSecond,
-                PerTeam.of(score[0], score[1]), ball, possession, players, orders, start.firstHalfKickoff(), rng.state());
+                PerTeam.of(score[0], score[1]), ball, possession, players, orders, start.firstHalfKickoff(), rng.state(),
+                pendingRestart);
     }
 
     List<MatchEvent> events() {
