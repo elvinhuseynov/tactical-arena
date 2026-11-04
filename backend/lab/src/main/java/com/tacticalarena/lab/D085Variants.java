@@ -47,8 +47,26 @@ final class D085Variants {
         return c;
     }
 
+    /** The D-085 overload, D-086 recovery and D-087 exposure values that were on in balance-0.7.1 to 0.7.4. */
+    static final double CHASE_WEIGHT = 0.4;
+    static final double PER_PLAYER = 0.3;
+    static final double RECOVERY_WINDOW_SECONDS = 10;
+    static final double EXPOSURE_LOSS_WEIGHT = 0.6;
+    static final double EXPOSURE_OPPORTUNITY = 0.6;
+
+    /**
+     * Balance-0.8.0 (D-096) switched the overload, P1 and P2 off in the defaults. This puts them back with their 0.7.4
+     * values, so the D-085 and D-086 experiments start from the configuration their reports describe.
+     */
+    static EngineBalanceConfig legacy(EngineBalanceConfig c) {
+        c = Configs.with(Configs.with(c, "transitions.chaseWeight", CHASE_WEIGHT), "transitions.perPlayer", PER_PLAYER);
+        c = Configs.with(c, "recovery.windowSeconds", RECOVERY_WINDOW_SECONDS);
+        return Configs.with(Configs.with(c, "exposure.lossWeight", EXPOSURE_LOSS_WEIGHT), "exposure.opportunity", EXPOSURE_OPPORTUNITY);
+    }
+
     /** The D-085 experiment as first run: overload and the (then unbounded) SECURE escape, D-086 to D-088 off. */
     static Map<String, EngineBalanceConfig> variants(EngineBalanceConfig defaults) {
+        defaults = legacy(defaults);
         EngineBalanceConfig none = off(defaults, "overload", "p1", "p2", "p3");
         double escape = defaults.transitions().secureEscape();
         Map<String, EngineBalanceConfig> v = new LinkedHashMap<>();
@@ -61,6 +79,7 @@ final class D085Variants {
 
     /** D-086 to D-088: each part alone, together, and on top of D-085 overload. */
     static Map<String, EngineBalanceConfig> stages(EngineBalanceConfig defaults) {
+        defaults = legacy(defaults);
         Map<String, EngineBalanceConfig> v = new LinkedHashMap<>();
         v.put("Baseline", off(defaults, "overload", "p1", "p2", "p3"));
         v.put("P1 recovery", off(defaults, "overload", "p2", "p3"));

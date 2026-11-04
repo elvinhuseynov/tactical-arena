@@ -59,13 +59,14 @@ npm install                                 # web + contracts workspaces
 npm test                                    # Vitest (web) + ./gradlew build (engine + API tests)
 npm run match -- --seed 42 --trace 15       # 90-minute headless AI-vs-AI match with event trace
 npm run lab -- all --pairs 1000             # Week 3 suites → reports/week3/ (see WEEK3_REPORT.md)
+npm run lab -- lanes --pairs 500 --out reports/week4/balance-0.8.0   # where each formation has the ball, by lane
 npm run api                                 # Spring API on :8080
 npm run dev                                 # Next.js on :3000 → open /match (needs the API)
 ```
 
 CLI options: `--seed`, `--blue-squad`/`--red-squad` (`BALANCED|POSSESSION|COUNTER`), `--blue-formation`/`--red-formation` (`4-3-3|4-4-2|4-2-3-1|4-1-2-1-2|4-1-4-1|3-5-2|3-4-3|5-3-2|5-4-1`; `4-1-2-1-2` is the 4-4-2 diamond), `--blue-tactics`/`--red-tactics` as `buildUp,posture,focus,width,regain` (e.g. `DIRECT,HIGH,LEFT,NARROW,COUNTER`), `--blue-policy`/`--red-policy` (`PASSIVE|RANDOM|REACTIVE|COUNTER|STATIC:<tactics>`), `--blue-policy-seed`/`--red-policy-seed`, `--trace N`. Any row of a batch `games.csv` can be replayed exactly with these options.
 
-The engine's behaviour, calibration snapshot, simplifications and proposed mechanics are recorded in [DECISIONS.md](DECISIONS.md). Week 3 findings are in [reports/week3/WEEK3_REPORT.md](reports/week3/WEEK3_REPORT.md); the latest balance iteration and open defects are in [reports/week4/ITERATION_4_BALANCE_0.6.1.md](reports/week4/ITERATION_4_BALANCE_0.6.1.md). The match output is **not** validated football realism.
+The engine's behaviour, calibration snapshot, simplifications and proposed mechanics are recorded in [DECISIONS.md](DECISIONS.md). Week 3 findings are in [reports/week3/WEEK3_REPORT.md](reports/week3/WEEK3_REPORT.md); the current balance candidate is balance-0.8.0 ("P3 alone", D-096), with the lane measurement per formation in [reports/week4/LANES_0.8.0.md](reports/week4/LANES_0.8.0.md). The match output is **not** validated football realism.
 
 ## Playing a friend on the same Wi-Fi
 

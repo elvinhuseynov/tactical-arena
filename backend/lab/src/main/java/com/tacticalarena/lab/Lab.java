@@ -42,7 +42,7 @@ public final class Lab {
     }
 
     public static void main(String[] args) throws IOException {
-        if (args.length == 0) throw new IllegalArgumentException("Usage: <suite|all|tune> [--pairs N] [--base-seed S] [--out DIR] [--matrix-pairs N] [--passes N] [--confirm-pairs N]; suites " + SUITES + ", on request: tune, answers, regain-h2h, transitions, formation-probes, d085, d085-parts, d086, d086-realism, validate216");
+        if (args.length == 0) throw new IllegalArgumentException("Usage: <suite|all|tune> [--pairs N] [--base-seed S] [--out DIR] [--matrix-pairs N] [--passes N] [--confirm-pairs N]; suites " + SUITES + ", on request: tune, answers, regain-h2h, transitions, formation-probes, lanes, d085, d085-parts, d086, d086-realism, validate216");
         String which = args[0];
         int pairs = 500;
         long baseSeed = 1;
@@ -83,6 +83,7 @@ public final class Lab {
                     D085Variants.off(config, "overload", "p1", "p2", "p3"));
             else if (suite.equals("transitions")) Investigation.transitions(out.resolve(suite), header, pairs, seed, config);
             else if (suite.equals("formation-probes")) FormationProbes.run(out.resolve(suite), header, pairs, seed, config);
+            else if (suite.equals("lanes")) LaneSuite.run(out.resolve(suite), header, pairs, seed, config);
             else if (suite.equals("gate")) failed |= !BalanceGate.run(out.resolve(suite), header, pairs, seed, HOLDOUT_SEED, config);
             else if (suite.equals("matrix")) PayoffMatrix.run(out.resolve(suite), suite, PayoffMatrix.plans(), header, pairs, seed, config);
             else if (suite.equals("realism")) Realism.run(out.resolve(suite), header, pairs, seed, config);

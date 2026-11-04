@@ -19,7 +19,7 @@ class LocalOverloadTest {
     /** Blue's outfielders wait deep in their own half and Red's deep in theirs, all over 25 m from the action. */
     private static Sim clearedPitch() {
         MatchState s = Matches.mirroredFixture(7);
-        Sim sim = new Sim(s, s.activeOrders(), Matches.CONFIG);
+        Sim sim = new Sim(s, s.activeOrders(), Matches.MECHANICS_ON);
         int i = 0;
         for (Body b : sim.team(TeamId.BLUE)) {
             b.x = 300;

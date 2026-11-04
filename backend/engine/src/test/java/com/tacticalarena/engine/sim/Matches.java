@@ -20,6 +20,23 @@ import java.util.function.UnaryOperator;
 final class Matches {
     static final EngineBalanceConfig CONFIG = EngineBalanceConfig.defaults();
 
+    /**
+     * The defaults with the D-085 overload, D-086 recovery runs and D-087 exposure switched on at their balance-0.7.4
+     * values. Balance-0.8.0 (D-096) has them off; the tests of those mechanics use this.
+     */
+    static final EngineBalanceConfig MECHANICS_ON = mechanicsOn(CONFIG);
+
+    private static EngineBalanceConfig mechanicsOn(EngineBalanceConfig c) {
+        EngineBalanceConfig.Transitions t = c.transitions();
+        EngineBalanceConfig.Recovery r = c.recovery();
+        EngineBalanceConfig.Exposure e = c.exposure();
+        c = Scenes.with(c, new EngineBalanceConfig.Transitions(0.4, t.sideMeters(), t.chasePaceMin(), t.chasePaceMax(),
+                t.localRadiusMeters(), t.supportLaneOpen(), 0.3, t.cap(), t.secureEscape(), t.secureEscapeSeconds()));
+        c = Scenes.with(c, new EngineBalanceConfig.Recovery(10, r.threshold(), r.cover(), r.minMeters(), r.minEnergy(),
+                r.roleDefender(), r.roleHolding(), r.roleMidfield(), r.roleAttacker()));
+        return Scenes.with(c, new EngineBalanceConfig.Exposure(e.coverNeeded(), 0.6, 0.6, e.opportunityMaxRelX()));
+    }
+
     private Matches() {
     }
 

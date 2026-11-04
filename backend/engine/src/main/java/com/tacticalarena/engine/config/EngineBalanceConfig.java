@@ -314,9 +314,14 @@ public record EngineBalanceConfig(
                                double escapeMargin) {
     }
 
+    /**
+     * Balance-0.8.0 (D-096, candidate "P3 alone"): the D-088 regain orders and SECURE's bounded escape are on; the D-085
+     * overload ({@code chaseWeight} 1, {@code perPlayer} 0), D-086 recovery runs ({@code windowSeconds} 0) and D-087
+     * exposure ({@code lossWeight} 0, {@code opportunity} 0) are off. Their code stays and tests switch them on.
+     */
     public static EngineBalanceConfig defaults() {
         return new EngineBalanceConfig(
-                "balance-0.7.4-unvalidated",
+                "balance-0.8.0-unvalidated",
                 new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.34, 0.8, 0.95, 2.0, 2400, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0, 2050, 500, 2.0, 9200, 1200, 7900, 3.5, 0, 1.0, 2.0),
                 new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6, 12.0, 1.5, 1.5, 2.1, 25.0, 3.0, 5.0, 0.4, 3.0, 5.0),
                 new Choice(0.55, 0.5, 1.4, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.43, 0.2, -1.2, 8.0, 0.35, -1.0, 3.0, 3500),
@@ -331,9 +336,9 @@ public record EngineBalanceConfig(
                 new SetPieces(0.6, 0.5, 25, -1.0, 0.4, 1.2, 1.5, 2, 0.14, 15, 7300, 2500, 0.5, 1.5, 1.0, 40, 0.6, 0.3),
                 new Restarts(9.15, 2.0, 100, 10),
                 new Crossing(7400, 1.5, 0.6, 0.6, 0.3, 0.0, 1.8, 8600),
-                new Transitions(0.4, 2.0, 0.6, 1.4, 15.0, 0.5, 0.3, 3.0, 1.0, 4.0),
-                new Recovery(10, 0.25, 8, 5, 0.25, 1.0, 0.9, 0.7, 0.3),
-                new Exposure(8, 0.6, 0.6, 7000),
+                new Transitions(1.0, 2.0, 0.6, 1.4, 15.0, 0.5, 0.0, 3.0, 1.0, 4.0),
+                new Recovery(0, 0.25, 8, 5, 0.25, 1.0, 0.9, 0.7, 0.3),
+                new Exposure(8, 0.0, 0.0, 7000),
                 new RegainOrders(1, 8, 4, 0.4, 0.05),
                 new Substitutions(5, 3),
                 new Shape(1.0));

@@ -39,7 +39,7 @@ class RecoveryRunsTest {
 
     @Test
     void anExposedCentreBackSprintsBackWhileTheStrikerJogs() {
-        Scene s = afterLoss(Matches.CONFIG, 4000);
+        Scene s = afterLoss(Matches.MECHANICS_ON, 4000);
         Positioning.assignTargets(s.sim());
         assertTrue(s.centreBack().sprinting, "centre-back caught 25 m upfield with six behind the ball");
         assertFalse(s.striker().sprinting, "a striker in the same place is not urgent enough");
@@ -47,7 +47,7 @@ class RecoveryRunsTest {
 
     @Test
     void aPlayerOutOfEnergyJogs() {
-        Scene s = afterLoss(Matches.CONFIG, 4000);
+        Scene s = afterLoss(Matches.MECHANICS_ON, 4000);
         s.centreBack().energy = 2000;
         Positioning.assignTargets(s.sim());
         assertFalse(s.centreBack().sprinting);
@@ -55,7 +55,7 @@ class RecoveryRunsTest {
 
     @Test
     void noUrgencyWhenTheBallIsLostHighAndTheDefenceIsSet() {
-        Scene s = afterLoss(Matches.CONFIG, 8500);
+        Scene s = afterLoss(Matches.MECHANICS_ON, 8500);
         for (Body b : Scenes.others(s.sim(), TeamId.BLUE, List.of(s.centreBack(), s.striker()))) b.x = 2000;
         s.centreBack().x = 7000;
         s.striker().x = 9000;
@@ -65,16 +65,16 @@ class RecoveryRunsTest {
 
     @Test
     void theUrgeEndsWithTheRecoveryWindow() {
-        Scene s = afterLoss(Matches.CONFIG, 4000);
-        s.sim().t += (int) Matches.CONFIG.recovery().windowSeconds() + 1;
+        Scene s = afterLoss(Matches.MECHANICS_ON, 4000);
+        s.sim().t += (int) Matches.MECHANICS_ON.recovery().windowSeconds() + 1;
         Positioning.assignTargets(s.sim());
         assertFalse(s.centreBack().sprinting);
     }
 
     @Test
     void switchedOffNobodySprintsBack() {
-        EngineBalanceConfig.Recovery r = Matches.CONFIG.recovery();
-        EngineBalanceConfig off = Scenes.with(Matches.CONFIG, new EngineBalanceConfig.Recovery(0, r.threshold(), r.cover(),
+        EngineBalanceConfig.Recovery r = Matches.MECHANICS_ON.recovery();
+        EngineBalanceConfig off = Scenes.with(Matches.MECHANICS_ON, new EngineBalanceConfig.Recovery(0, r.threshold(), r.cover(),
                 r.minMeters(), r.minEnergy(), r.roleDefender(), r.roleHolding(), r.roleMidfield(), r.roleAttacker()));
         Scene s = afterLoss(off, 4000);
         Positioning.assignTargets(s.sim());

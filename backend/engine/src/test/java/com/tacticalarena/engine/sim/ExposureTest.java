@@ -17,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * goal-side of him.
  */
 class ExposureTest {
-    private static final EngineBalanceConfig.Exposure ON = Matches.CONFIG.exposure();
-    private static final EngineBalanceConfig P2_OFF = Scenes.with(Matches.CONFIG,
+    private static final EngineBalanceConfig.Exposure ON = Matches.MECHANICS_ON.exposure();
+    private static final EngineBalanceConfig P2_OFF = Scenes.with(Matches.MECHANICS_ON,
             new EngineBalanceConfig.Exposure(ON.coverNeeded(), 0, 0, ON.opportunityMaxRelX()));
 
     private record Scene(Sim sim, Body holder, Body receiver, List<Body> teammates) {
@@ -46,7 +46,7 @@ class ExposureTest {
 
     @Test
     void aForwardPassIsRiskierWhenFewTeammatesAreBehindIt() {
-        Option[] o = coveredAndExposed(Matches.CONFIG, 5000);
+        Option[] o = coveredAndExposed(Matches.MECHANICS_ON, 5000);
         assertEquals(o[0].success(), o[1].success(), 1e-12, "exposure must not change how likely the pass is to arrive");
         assertTrue(o[1].utility() < o[0].utility() - 0.01, "covered " + o[0].utility() + ", exposed " + o[1].utility());
         Option[] off = coveredAndExposed(P2_OFF, 5000);
@@ -55,8 +55,8 @@ class ExposureTest {
 
     @Test
     void exposureIsNotCountedTwiceWhereDepthAlreadyMakesALossDangerous() {
-        Option[] mid = coveredAndExposed(Matches.CONFIG, 5000);
-        Option[] deep = coveredAndExposed(Matches.CONFIG, 1200);
+        Option[] mid = coveredAndExposed(Matches.MECHANICS_ON, 5000);
+        Option[] deep = coveredAndExposed(Matches.MECHANICS_ON, 1200);
         double perRiskMid = (mid[0].utility() - mid[1].utility()) / (1 - mid[0].success());
         double perRiskDeep = (deep[0].utility() - deep[1].utility()) / (1 - deep[0].success());
         assertTrue(perRiskDeep < perRiskMid, "extra cost per unit of risk: deep " + perRiskDeep + ", halfway " + perRiskMid);
@@ -65,8 +65,8 @@ class ExposureTest {
     @Test
     void numbersAroundTheReceiverMakeTheSamePassMoreValuableButNotMoreLikely() {
         // Overload's effect on success (D-085) is switched off here so only the valuation can differ.
-        EngineBalanceConfig.Transitions t = Matches.CONFIG.transitions();
-        EngineBalanceConfig valuationOnly = Scenes.with(Matches.CONFIG, new EngineBalanceConfig.Transitions(t.chaseWeight(),
+        EngineBalanceConfig.Transitions t = Matches.MECHANICS_ON.transitions();
+        EngineBalanceConfig valuationOnly = Scenes.with(Matches.MECHANICS_ON, new EngineBalanceConfig.Transitions(t.chaseWeight(),
                 t.sideMeters(), t.chasePaceMin(), t.chasePaceMax(), t.localRadiusMeters(), t.supportLaneOpen(), 0, t.cap(),
                 t.secureEscape(), t.secureEscapeSeconds()));
         double[] u = new double[2];

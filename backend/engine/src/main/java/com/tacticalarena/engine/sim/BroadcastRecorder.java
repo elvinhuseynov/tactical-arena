@@ -41,6 +41,10 @@ final class BroadcastRecorder {
     private static final double SAME_POINT_M = 0.5;
     /** Even a touch of a metre or two is visible as movement, never as a jump. */
     private static final double MIN_FLIGHT_SECONDS = 0.2;
+    /** When staging must be squeezed, a hold between flights keeps at least this share of its length. */
+    private static final double HOLD_FLOOR_SHARE = 0.3;
+    /** ... and a flight at least this long, in seconds. */
+    private static final double SQUEEZED_FLIGHT_SECONDS = 0.1;
     /** Display-only exit points for shots that miss (the engine does not model where a miss went), in metres. */
     private static final double WIDE_MISS_M = Pitch.GOAL_WIDTH_M / 2 + 2.5;
     private static final double DEFLECTED_MISS_M = Pitch.GOAL_WIDTH_M / 2 + 6;
@@ -156,11 +160,11 @@ final class BroadcastRecorder {
     void end(int dt, boolean moved) {
         Window win = new Window(dt, moved);
         for (PendingFlight f : planFlights) {
-            double t0 = grid(f.t0 * win.k);
-            double t1 = dt == 0 ? t0 : Math.max(t0 + 0.1, grid(f.t1 * win.k));
+            double t0 = grid(win.warp.at(f.t0));
+            double t1 = dt == 0 ? t0 : Math.max(t0 + 0.1, grid(win.warp.at(f.t1)));
             flights.add(new Broadcast.Flight(f.eventId, f.kind, ds(t0), ds(t1), f.from, f.to, f.completed));
         }
-        for (PendingCue c : planCues) cues.add(new Broadcast.Cue(ds(c.tau * win.k), c.eventId));
+        for (PendingCue c : planCues) cues.add(new Broadcast.Cue(ds(win.warp.at(c.tau)), c.eventId));
 
         Broadcast.Frame last = null;
         for (Sample sample : win.sampleTimes()) {
@@ -186,7 +190,7 @@ final class BroadcastRecorder {
         final int dt;
         final boolean moved;
         /** Time compression so the staging fits in the window. */
-        final double k;
+        final Warp warp;
         /** End of the staged ball movement (seconds into the window). */
         final double w;
         final double[] s2x = new double[n];
@@ -204,8 +208,8 @@ final class BroadcastRecorder {
         Window(int dt, boolean moved) {
             this.dt = dt;
             this.moved = moved;
-            this.k = staging > dt * MAX_WINDOW_SHARE && staging > 0 ? dt * MAX_WINDOW_SHARE / staging : 1;
-            this.w = staging * k;
+            this.warp = Warp.of(segs, staging, dt * MAX_WINDOW_SHARE);
+            this.w = warp.at(staging);
             this.holder = s1Holder == null ? -1 : sim.bodies.indexOf(s1Holder);
             for (int i = 0; i < n; i++) {
                 Body b = sim.bodies.get(i);
@@ -219,11 +223,11 @@ final class BroadcastRecorder {
             }
             // Snapped to the 0.1 s grid frames are stored on, so two samples in one tenth always agree.
             for (BallSeg s : segs) {
-                double t0 = grid(s.t0 * k);
-                double t1 = s.t1 == s.t0 || dt == 0 ? t0 : Math.max(t0 + 0.1, grid(s.t1 * k));
+                double t0 = grid(warp.at(s.t0));
+                double t1 = s.t1 == s.t0 || dt == 0 ? t0 : Math.max(t0 + 0.1, grid(warp.at(s.t1)));
                 segments.add(new BallSeg(s.order, t0, t1, s.fromX, s.fromY, s.toX, s.toY));
             }
-            for (PhaseKey p : phaseKeys) keys.add(new PhaseKey(p.order, grid(p.tau * k), p.phase, p.team));
+            for (PhaseKey p : phaseKeys) keys.add(new PhaseKey(p.order, grid(warp.at(p.tau)), p.phase, p.team));
         }
 
         /** Window start, every flight boundary (and the moment before each cut), every phase change, each second, end. */
@@ -545,6 +549,89 @@ final class BroadcastRecorder {
 
     private static String holderId(Body b) {
         return b == null ? null : b.id();
+    }
+
+    /**
+     * Staging time to shown time. Staging that fits the window is shown as it is. Otherwise holds between flights shrink
+     * first, then the slowest flights speed up, until every ball movement is at most one common speed: a squeezed
+     * set piece (cross, clearance, shot, parry in one step) no longer flies its shot at twice a shot's speed. If even
+     * that cannot fit, everything is compressed evenly, as before.
+     */
+    private record Warp(double[] from, double[] to) {
+        static final Warp IDENTITY = new Warp(new double[]{0, 1}, new double[]{0, 1});
+
+        static Warp of(List<BallSeg> segs, double staging, double budget) {
+            if (staging <= 0 || staging <= budget) return IDENTITY;
+            List<double[]> parts = new ArrayList<>(); // {natural seconds, metres}
+            double at = 0;
+            for (BallSeg s : segs.stream().filter(x -> x.t1 > x.t0).sorted((a, b) -> Double.compare(a.t0, b.t0)).toList()) {
+                if (s.t0 > at) parts.add(new double[]{s.t0 - at, 0});
+                double start = Math.max(at, s.t0);
+                if (s.t1 > start) parts.add(new double[]{s.t1 - start, Pitch.meters(s.fromX, s.fromY, s.toX, s.toY)});
+                at = Math.max(at, s.t1);
+            }
+            if (staging > at) parts.add(new double[]{staging - at, 0});
+            double holds = 0;
+            double flying = 0;
+            for (double[] p : parts) {
+                if (p[1] > 0) flying += p[0];
+                else holds += p[0];
+            }
+            double holdShare;
+            double mps = Double.POSITIVE_INFINITY;
+            if (flying + holds * HOLD_FLOOR_SHARE <= budget) {
+                holdShare = (budget - flying) / holds; // holds alone make room
+            } else {
+                holdShare = HOLD_FLOOR_SHARE;
+                double room = budget - holds * HOLD_FLOOR_SHARE;
+                if (flown(parts, Double.POSITIVE_INFINITY) > room) return even(staging, budget);
+                double lo = 0;
+                double hi = 1;
+                while (flown(parts, hi) > room) hi *= 2;
+                for (int i = 0; i < 60; i++) {
+                    double mid = (lo + hi) / 2;
+                    if (flown(parts, mid) > room) lo = mid;
+                    else hi = mid;
+                }
+                mps = hi;
+            }
+            double[] from = new double[parts.size() + 1];
+            double[] to = new double[parts.size() + 1];
+            for (int i = 0; i < parts.size(); i++) {
+                double[] p = parts.get(i);
+                from[i + 1] = from[i] + p[0];
+                to[i + 1] = to[i] + (p[1] > 0 ? flightSeconds(p, mps) : p[0] * holdShare);
+            }
+            return new Warp(from, to);
+        }
+
+        private static Warp even(double staging, double budget) {
+            return new Warp(new double[]{0, staging}, new double[]{0, budget});
+        }
+
+        /** Shown length of a flight when no ball may move faster than {@code mps}. */
+        private static double flightSeconds(double[] part, double mps) {
+            return Math.min(part[0], Math.max(Math.min(part[0], SQUEEZED_FLIGHT_SECONDS), part[1] / mps));
+        }
+
+        private static double flown(List<double[]> parts, double mps) {
+            double sum = 0;
+            for (double[] p : parts) if (p[1] > 0) sum += flightSeconds(p, mps);
+            return sum;
+        }
+
+        double at(double t) {
+            if (this == IDENTITY) return t;
+            int last = from.length - 1;
+            if (t >= from[last]) return to[last] + (t - from[last]);
+            for (int i = 1; i <= last; i++) {
+                if (t <= from[i]) {
+                    double span = from[i] - from[i - 1];
+                    return span <= 0 ? to[i] : to[i - 1] + (t - from[i - 1]) / span * (to[i] - to[i - 1]);
+                }
+            }
+            return to[last];
+        }
     }
 
     private static double grid(double seconds) {
