@@ -5,7 +5,7 @@ import type { UserMessage } from '@/i18n/core';
 import { errorMessage } from '@/lib/api';
 import { useT } from '@/i18n/provider';
 import { Box, Button, Grid, HStack, NativeSelect, SegmentGroup, Stack, Tabs, Text, chakra } from '@chakra-ui/react';
-import type { Archetype, MatchReplay, PerTeam, PublicPlayer, RoundOrders, TacticalReveal, TeamId } from '@tactical-arena/contracts';
+import type { Archetype, MatchReplay, PerTeam, RoundOrders, TacticalReveal, TeamId } from '@tactical-arena/contracts';
 import { memo, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { KeyMoments } from '@/components/match/KeyMoments';
 import { MatchAnalysis } from '@/components/match/MatchAnalysis';
@@ -17,6 +17,7 @@ import { framePositions, keyframeAt } from '@/lib/analysis';
 import { MatchPitch } from '@/components/match/MatchPitch';
 import { StatsTable } from '@/components/match/StatsTable';
 import { shirtNumbers } from '@/components/pitch/Pitch';
+import { fullRoster, latestView, onPitchByRound } from '@/lib/roster';
 import { energyAt, energyTrack, fatigueNotes, readingTimes, type PlayerEnergy } from '@/lib/fatigue';
 import { CAPTION_SECONDS, liveCaption, phaseLabel, TEAM_NAME, type PlayerLookup } from '@/lib/matchText';
 import {
@@ -95,7 +96,6 @@ export type PlayControls = {
   orders: RoundOrders[];
   /** Your squad, for the shape preview. */
   squad: Archetype;
-  opponents: PublicPlayer[];
   pending: boolean;
   error: UserMessage | null;
   submit: (orders: RoundOrders) => Promise<boolean>;
@@ -120,7 +120,9 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
 }) {
   const trn = useT();
   const timeline = useMemo(() => buildTimeline(replay), [replay]);
-  const players = replay.kickoff.players;
+  /** Everyone who may appear (the 22 and both benches), for names and numbers; who is on the pitch changes by round. */
+  const players = useMemo(() => fullRoster(replay), [replay]);
+  const byRound = useMemo(() => onPitchByRound(replay), [replay]);
   const numbers = useMemo(() => shirtNumbers(players), [players]);
   const lookup: PlayerLookup = useMemo(
     () => new Map(players.map((p) => [p.id, { name: p.name, teamId: p.teamId, number: numbers.get(p.id) ?? 0 }])),
@@ -207,10 +209,8 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
     const map = new Map(players.map((p) => [p.id, energyAt(track, p.id, readingAt, trn)]));
     return (id: string): PlayerEnergy => map.get(id) ?? energyAt(track, id, readingAt, trn);
   }, [players, track, readingAt, trn]);
-  const opponentsNow = useMemo(
-    () => play?.opponents.map((p) => ({ ...p, energy: energy(p.id).energy })) ?? [],
-    [play?.opponents, energy],
-  );
+  /** The 22 playing the round on the clock, with the positions they play in it. */
+  const onPitch = byRound[Math.min(roundIndex, byRound.length - 1)];
   const phase = fullTime ? trn("Full time") : t < HALF_TIME ? trn("First half") : t === HALF_TIME && awaitingOrders ? trn("Half time") : trn("Second half");
 
   const seek = (second: number) => setT(Math.max(0, Math.min(end, second)));
@@ -222,8 +222,8 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
   const recordedFrame = timeline.frames[keyframe.index];
   const holderTeam = recordedFrame?.holderId ? players.find((p) => p.id === recordedFrame.holderId)?.teamId ?? null : null;
   const geometry = useMemo(
-    () => (anyOverlay && recordedFrame ? overlayGeometry(recorded, players, recordedFrame.ball, holderTeam) : null),
-    [anyOverlay, recorded, players, recordedFrame, holderTeam],
+    () => (anyOverlay && recordedFrame ? overlayGeometry(recorded, onPitch, recordedFrame.ball, holderTeam) : null),
+    [anyOverlay, recorded, onPitch, recordedFrame, holderTeam],
   );
   /** Clock times worth jumping to, by kind. */
   const jumpTimes = useMemo(() => {
@@ -329,8 +329,7 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
               nextRound={replay.rounds.length}
               lastOrders={play.orders[play.orders.length - 1]}
               squad={play.squad}
-              opponents={opponentsNow}
-              players={players}
+              view={latestView(replay)}
               numbers={numbers}
               energy={energy}
               pending={play.pending}
@@ -475,7 +474,7 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
               <MemoStatsTable stats={stats} rounds={completed} />
             </Tabs.Content>
             <Tabs.Content value="players" maxH={{ base: '420px', lg: '560px' }} overflowY="auto" overscrollBehavior="contain">
-              <MemoPlayersPanel players={players} numbers={numbers} energy={energy} />
+              <MemoPlayersPanel players={onPitch} numbers={numbers} energy={energy} />
             </Tabs.Content>
           </Tabs.Root>
         </Card>

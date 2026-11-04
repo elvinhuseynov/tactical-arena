@@ -13,6 +13,7 @@ public final class PublicProjection {
                 s.phase(), s.score(), s.ball(), s.possessionTeamId(),
                 s.players().stream().map(p -> new PublicMatchView.PublicPlayer(p.id(), p.name(), p.teamId(),
                         p.position(), p.role(), p.zone(), p.x(), p.y(), p.energy(), p.isGoalkeeper(),
-                        p.attributes(), p.naturalPosition())).toList());
+                        p.attributes(), p.naturalPosition(), p.slot())).toList(),
+                s.benches());
     }
 }

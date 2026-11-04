@@ -10,7 +10,9 @@ import java.util.List;
 /** The orders each side played in every round. Only ever served for a match that has reached full time. */
 public record TacticalReveal(PerTeam<Integer> finalScore, PerTeam<List<RoundPlan>> plans) {
 
-    public record RoundPlan(int roundIndex, String formation, TeamTactics tactics, MatchSetup.TargetedInput targeted) {
+    /** @param substitutions made at the start of the round (D-094) */
+    public record RoundPlan(int roundIndex, String formation, TeamTactics tactics, MatchSetup.TargetedInput targeted,
+                            List<PlayRequest.SubstitutionInput> substitutions) {
         static RoundPlan of(int roundIndex, ManagerOrders orders) {
             MatchSetup.TargetedInput targeted;
             if (orders.targetedOrder() instanceof TargetedOrder.MarkPlayer mark) {
@@ -20,7 +22,8 @@ public record TacticalReveal(PerTeam<Integer> finalScore, PerTeam<List<RoundPlan
             } else {
                 targeted = new MatchSetup.TargetedInput(MatchSetup.TargetedInput.Kind.NONE, null);
             }
-            return new RoundPlan(roundIndex, orders.formation().label(), orders.tactics(), targeted);
+            return new RoundPlan(roundIndex, orders.formation().label(), orders.tactics(), targeted,
+                    orders.substitutions().stream().map(x -> new PlayRequest.SubstitutionInput(x.outId(), x.inId())).toList());
         }
     }
 }

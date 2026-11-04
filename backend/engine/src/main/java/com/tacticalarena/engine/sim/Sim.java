@@ -91,6 +91,8 @@ final class Sim {
     private PendingRestart pendingRestart;
     private String setPieceKind;
     private boolean setPieceHeader;
+    /** Made at the start of this round, before a ball is kicked (D-094); announced as the round's first events. */
+    List<Changes.Made> substitutions = List.of();
 
     Sim(MatchState state, PerTeam<ManagerOrders> orders, EngineBalanceConfig config) {
         this.config = config;
@@ -334,6 +336,7 @@ final class Sim {
     // ---------------------------------------------------------------- main loop
 
     void run() {
+        for (Changes.Made m : substitutions) substitutionEvent(m);
         if (t == 0) kickoff(start.firstHalfKickoff());
         else if (t == MatchState.HALF_TIME_SECONDS) kickoff(start.firstHalfKickoff().opponent());
         else if (holder == null) kickoff(t < MatchState.HALF_TIME_SECONDS ? start.firstHalfKickoff()
@@ -1196,6 +1199,15 @@ final class Sim {
         return kicker;
     }
 
+    private void substitutionEvent(Changes.Made m) {
+        Body on = body(m.inId());
+        SortedMap<String, Object> e = new TreeMap<>();
+        e.put("outId", m.outId());
+        e.put("slot", m.slot());
+        e.put("position", on.position().name());
+        emit(EventType.SUBSTITUTION, m.team(), on, null, point(on.x, on.y), null, null, e);
+    }
+
     private void restartEvent(String restart, Body taker) {
         SortedMap<String, Object> e = new TreeMap<>();
         e.put("restart", restart);
@@ -1276,7 +1288,7 @@ final class Sim {
                 : new Ball(round(holder.x), round(holder.y), holder.id());
         return new MatchState(start.engineVersion(), start.balanceVersion(), start.roundIndex() + 1, endSecond,
                 PerTeam.of(score[0], score[1]), ball, possession, players, orders, start.firstHalfKickoff(), rng.state(),
-                pendingRestart);
+                pendingRestart, start.benches());
     }
 
     List<MatchEvent> events() {
@@ -1299,7 +1311,7 @@ final class Sim {
         List<RoundSummary.KeyEvent> keys = new ArrayList<>();
         for (MatchEvent e : events) {
             boolean key = switch (e.type()) {
-                case GOAL, SHOT, SAVE -> true;
+                case GOAL, SHOT, SAVE, SUBSTITUTION -> true;
                 case INTERCEPTION, TURNOVER -> e.reasonCodes().contains("DANGEROUS_TURNOVER");
                 case PASS -> e.reasonCodes().contains("OFFSIDE_ON_RUN_BEHIND");
                 case RESTART -> e.reasonCodes().contains("PENALTY");

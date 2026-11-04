@@ -1,6 +1,6 @@
 import { ChakraProvider } from '@chakra-ui/react';
 import type { FormationLabel, OutfieldAttributes, PublicPlayer } from '@tactical-arena/contracts';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FormationSelector } from '@/components/match/FormationSelector';
@@ -54,11 +54,17 @@ describe('lineups', () => {
   });
 });
 
+const bench: PublicPlayer[] = [
+  { ...squad[9], id: 'BLUE-18', name: 'BLUE 18', slot: -1, attributes: { ...RATINGS.ST, finishing: 90 } },
+  { ...squad[0], id: 'BLUE-12', name: 'BLUE 12', slot: -1 },
+];
+
 function Harness({ onLineup }: { onLineup: (l: string[] | undefined) => void }) {
   const [lineup, setLineup] = useState<string[] | undefined>(undefined);
   const [formation, setFormation] = useState<FormationLabel>('4-3-3');
   return (
-    <FormationSelector team="BLUE" formation={formation} squad={squad} lineup={lineup} onFormation={setFormation}
+    <FormationSelector team="BLUE" formation={formation} slots={squad} lineup={lineup} onFormation={setFormation}
+      bench={bench.filter((p) => !lineup?.includes(p.id))}
       onLineup={(l) => {
         setLineup(l);
         onLineup(l);
@@ -66,26 +72,57 @@ function Harness({ onLineup }: { onLineup: (l: string[] | undefined) => void }) 
   );
 }
 
+const slotButtons = () => screen.getByRole('list', { name: 'Lineup by slot' }).querySelectorAll('button');
+
 describe('formation selector', () => {
-  it('offers only the formations the engine plays', () => {
+  it('offers every formation the engine plays, the diamond by name', () => {
     render(<ChakraProvider value={system}><Harness onLineup={() => undefined} /></ChakraProvider>);
-    for (const f of ['4-3-3', '4-2-3-1', '4-4-2']) expect((screen.getByRole('button', { name: f }) as HTMLButtonElement).disabled).toBe(false);
-    for (const f of ['3-5-2', '4-1-4-1', '5-3-2']) expect((screen.getByRole('button', { name: f }) as HTMLButtonElement).disabled).toBe(true);
+    for (const f of ['4-3-3', '4-2-3-1', '4-4-2', '4-1-4-1', '3-5-2', '3-4-3', '5-3-2', '5-4-1', '4-4-2 diamond']) {
+      expect((screen.getByRole('button', { name: f }) as HTMLButtonElement).disabled).toBe(false);
+    }
   });
 
-  it('swaps two outfielders with two taps, warns when one is out of position, and keeps the lineup across renders', () => {
+  it('opens a player card on tap without moving him, with every rating as a bar', () => {
+    const onLineup = vi.fn();
+    render(<ChakraProvider value={system}><Harness onLineup={onLineup} /></ChakraProvider>);
+    fireEvent.click(slotButtons()[9]);
+    fireEvent.click(slotButtons()[1]);
+    expect(onLineup).not.toHaveBeenCalled();
+    const card = screen.getByRole('group', { name: 'Player card' });
+    expect(card.textContent).toContain('#2 BLUE 2');
+    const bars = within(card).getAllByRole('meter');
+    expect(bars.map((b) => b.getAttribute('aria-label'))).toEqual(['Pace', 'Passing', 'Ball control', 'Finishing', 'Defending', 'Stamina', 'Heading']);
+    expect(bars[0].getAttribute('aria-valuenow')).toBe('75');
+  });
+
+  it('moves a player only from his card, warns when he is out of position, and restores', () => {
     const onLineup = vi.fn();
     const { rerender } = render(<ChakraProvider value={system}><Harness onLineup={onLineup} /></ChakraProvider>);
-    const slots = () => screen.getByRole('list', { name: 'Lineup by slot' }).querySelectorAll('button');
-    expect((slots()[0] as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(slots()[1]);
-    fireEvent.click(slots()[9]);
+    fireEvent.click(slotButtons()[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Move to another slot' }));
+    expect(screen.getByText(/Tap the slot to move BLUE 2 to/)).toBeTruthy();
+    fireEvent.click(slotButtons()[9]);
     expect(onLineup).toHaveBeenLastCalledWith(swapSlots(naturalLineup(squad), 1, 9));
-    expect(screen.getByRole('status').textContent).toContain('#10 BLUE 10 plays FB (natural ST)');
+    expect(screen.getAllByRole('status').at(-1)!.textContent).toContain('#10 BLUE 10 plays FB (natural ST)');
     rerender(<ChakraProvider value={system}><Harness onLineup={onLineup} /></ChakraProvider>);
-    expect(screen.getByRole('status').textContent).toContain('weakest for the slot: Defending 32 vs 74');
+    expect(screen.getAllByRole('status').at(-1)!.textContent).toContain('weakest for the slot: Defending 32 vs 74');
     fireEvent.click(screen.getByRole('button', { name: 'Restore the natural lineup' }));
     expect(onLineup).toHaveBeenLastCalledWith(undefined);
-    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('starts a bench player before kick-off, keeper for keeper only', () => {
+    const onLineup = vi.fn();
+    render(<ChakraProvider value={system}><Harness onLineup={onLineup} /></ChakraProvider>);
+    fireEvent.click(slotButtons()[9]);
+    fireEvent.click(screen.getByRole('button', { name: 'Start a bench player instead' }));
+    fireEvent.click(screen.getByRole('button', { name: /#12 12/ }));
+    expect(onLineup).not.toHaveBeenCalled();
+    fireEvent.click(slotButtons()[9]);
+    fireEvent.click(screen.getByRole('button', { name: 'Start a bench player instead' }));
+    fireEvent.click(screen.getByRole('button', { name: /#18 18/ }));
+    expect(onLineup).toHaveBeenLastCalledWith([...naturalLineup(squad).slice(0, 9), 'BLUE-18', 'BLUE-11']);
+    expect(lineupProblem(squad, [...naturalLineup(squad).slice(0, 9), 'BLUE-18', 'BLUE-11'], bench)).toBeNull();
+    expect(lineupProblem(squad, ['BLUE-12', ...naturalLineup(squad).slice(1)], bench)).toBeNull();
+    expect(lineupProblem(squad, ['BLUE-1', 'BLUE-12', ...naturalLineup(squad).slice(2)], bench)).toBe('The goalkeeper must stay in goal.');
   });
 });

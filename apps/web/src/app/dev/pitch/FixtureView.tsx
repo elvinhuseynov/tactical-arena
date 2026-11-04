@@ -1,4 +1,5 @@
 import { fetchDemoFixture, type FixtureQuery } from '@/lib/api';
+import { FORMATIONS } from '@/lib/formations';
 import { FixtureDisplay } from './FixtureDisplay';
 import { FixtureError } from './FixtureError';
 import { serverI18n } from '@/i18n/server';
@@ -7,7 +8,7 @@ export async function FixtureView({ searchParams }: { searchParams: Promise<Reco
   const params = await searchParams;
   const query = { ...DEFAULTS };
   for (const key of Object.keys(query) as (keyof FixtureQuery)[]) {
-    const allowed = key.endsWith('Squad') ? ['BALANCED', 'POSSESSION', 'COUNTER'] : ['4-3-3', '4-4-2', '4-2-3-1'];
+    const allowed = key.endsWith('Squad') ? ['BALANCED', 'POSSESSION', 'COUNTER'] : FORMATIONS as string[];
     const value = params[key];
     if (typeof value === 'string' && allowed.includes(value)) query[key] = value;
   }

@@ -222,7 +222,7 @@ export function framePositions(timeline: Timeline, index: number): Map<string, P
   const frame = timeline.frames[index];
   const out = new Map<string, Point>();
   if (!frame) return out;
-  timeline.playerIds.forEach((id, k) => out.set(id, { x: frame.xy[2 * k], y: frame.xy[2 * k + 1] }));
+  (timeline.frameIds[index] ?? timeline.playerIds).forEach((id, k) => out.set(id, { x: frame.xy[2 * k], y: frame.xy[2 * k + 1] }));
   return out;
 }
 

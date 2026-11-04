@@ -1,11 +1,6 @@
 import { english, type Translator } from '@/i18n/core';
-import type { FormationLabel, PublicPlayer, TeamId } from '@tactical-arena/contracts';
+import type { PublicPlayer, TeamId } from '@tactical-arena/contracts';
 import { keyRatings } from '@/lib/ratings';
-
-/** Formations the engine plays today (Formations.java), and the ones planned but not built (docs/FORMATIONS.md). */
-export const SUPPORTED_FORMATIONS: FormationLabel[] = ['4-3-3', '4-2-3-1', '4-4-2'];
-
-export const PLANNED_FORMATIONS = ['3-5-2', '4-1-4-1', '5-3-2'] as const;
 
 export type Suitability = { short: string; full: string; value: number; natural: number; delta: number };
 const localizedCache = new WeakMap<Translator, ReturnType<typeof createLocalized>>();
@@ -15,12 +10,9 @@ function localized(trn: Translator) {
   return value;
 }
 function createLocalized(trn: Translator) {
-  /** Slot index from an engine id: ids end with the slot number, counted from 1 ("BLUE-BALANCED-7" is slot 6). */
-  const slotOf = (id: string) => (Number(id.split('-').at(-1)) || 1) - 1;
-
-  /** A side's generated squad in formation-slot order (keeper first), each player in the slot he was picked for. */
+  /** A side's eleven in formation-slot order (keeper first). */
   function pool(players: PublicPlayer[], team: TeamId): PublicPlayer[] {
-    return players.filter((p) => p.teamId === team).sort((a, b) => slotOf(a.id) - slotOf(b.id));
+    return players.filter((p) => p.teamId === team).sort((a, b) => a.slot - b.slot);
   }
 
   function naturalLineup(squad: PublicPlayer[]): string[] {
@@ -32,16 +24,22 @@ function createLocalized(trn: Translator) {
   }
 
   /**
-   * The side as the engine will field it (D-089): slot k takes its position, role and spot from the player picked for
-   * it, and is filled by the player the lineup names there, who keeps his own attributes and natural position.
+   * The side as the engine will field it (D-089): slot k takes its position, role and spot from {@code slots} (the
+   * players picked for the formation), and is filled by the player the lineup names there, from the squad or the bench
+   * (D-094), who keeps his own attributes and natural position.
    */
-  function applyLineup(squad: PublicPlayer[], lineup: string[] | undefined): PublicPlayer[] {
-    if (!lineup) return squad;
-    const byId = new Map(squad.map((p) => [p.id, p]));
-    return squad.map((slot, k) => {
+  function applyLineup(slots: PublicPlayer[], lineup: string[] | undefined, bench: PublicPlayer[] = []): PublicPlayer[] {
+    if (!lineup) return slots;
+    const byId = new Map([...slots, ...bench].map((p) => [p.id, p]));
+    return slots.map((slot, k) => {
       const p = byId.get(lineup[k]) ?? slot;
       return { ...slot, id: p.id, name: p.name, energy: p.energy, attributes: p.attributes, goalkeeper: p.goalkeeper, naturalPosition: p.naturalPosition };
     });
+  }
+
+  /** Puts bench player {@code id} in slot {@code slot}; the player there drops to the bench. */
+  function replaceInSlot(lineup: string[], slot: number, id: string): string[] {
+    return lineup.map((x, k) => (k === slot ? id : x));
   }
 
   /** Swaps the players in two outfield slots; the keeper stays in goal, so slot 0 never moves. */
@@ -52,14 +50,16 @@ function createLocalized(trn: Translator) {
     return next;
   }
 
-  /** Why a lineup cannot be sent, or null when it can. The server checks the same rules (Squads.createTeam). */
-  function lineupProblem(squad: PublicPlayer[], lineup: string[] | undefined): string | null {
+  /** Why a lineup cannot be sent, or null when it can. The server checks the same rules (Squads.createSide). */
+  function lineupProblem(squad: PublicPlayer[], lineup: string[] | undefined, bench: PublicPlayer[] = []): string | null {
     if (!lineup) return null;
-    const ids = new Set(squad.map((p) => p.id));
+    const byId = new Map([...squad, ...bench].map((p) => [p.id, p]));
     if (lineup.length !== squad.length) return trn("The lineup must name all {0} players.", [squad.length]);
     if (new Set(lineup).size !== lineup.length) return trn("A player is named twice.");
-    if (lineup.some((id) => !ids.has(id))) return trn("The lineup names a player who is not in this squad.");
-    if (lineup[0] !== squad[0]?.id) return trn("The goalkeeper must stay in goal.");
+    if (lineup.some((id) => !byId.has(id))) return trn("The lineup names a player who is not in this squad.");
+    if (!byId.get(lineup[0])?.goalkeeper || lineup.slice(1).some((id) => byId.get(id)?.goalkeeper)) {
+      return trn("The goalkeeper must stay in goal.");
+    }
     return null;
   }
 
@@ -75,7 +75,7 @@ function createLocalized(trn: Translator) {
       return { ...r, natural: n, delta: r.value - n };
     });
   }
-  return { pool, naturalLineup, isNatural, applyLineup, swapSlots, lineupProblem, suitability };
+  return { pool, naturalLineup, isNatural, applyLineup, replaceInSlot, swapSlots, lineupProblem, suitability };
 }
 export function pool(players: PublicPlayer[], team: TeamId, trn: Translator = english): PublicPlayer[] { return localized(trn).pool(players, team); }
 
@@ -83,10 +83,12 @@ export function naturalLineup(squad: PublicPlayer[], trn: Translator = english):
 
 export function isNatural(squad: PublicPlayer[], lineup: string[] | undefined, trn: Translator = english): boolean { return localized(trn).isNatural(squad, lineup); }
 
-export function applyLineup(squad: PublicPlayer[], lineup: string[] | undefined, trn: Translator = english): PublicPlayer[] { return localized(trn).applyLineup(squad, lineup); }
+export function applyLineup(slots: PublicPlayer[], lineup: string[] | undefined, bench: PublicPlayer[] = [], trn: Translator = english): PublicPlayer[] { return localized(trn).applyLineup(slots, lineup, bench); }
+
+export function replaceInSlot(lineup: string[], slot: number, id: string, trn: Translator = english): string[] { return localized(trn).replaceInSlot(lineup, slot, id); }
 
 export function swapSlots(lineup: string[], a: number, b: number, trn: Translator = english): string[] { return localized(trn).swapSlots(lineup, a, b); }
 
-export function lineupProblem(squad: PublicPlayer[], lineup: string[] | undefined, trn: Translator = english): string | null { return localized(trn).lineupProblem(squad, lineup); }
+export function lineupProblem(squad: PublicPlayer[], lineup: string[] | undefined, bench: PublicPlayer[] = [], trn: Translator = english): string | null { return localized(trn).lineupProblem(squad, lineup, bench); }
 
 export function suitability(player: PublicPlayer, slotOwner: PublicPlayer, slotPosition: PublicPlayer['position'], trn: Translator = english): Suitability[] { return localized(trn).suitability(player, slotOwner, slotPosition); }

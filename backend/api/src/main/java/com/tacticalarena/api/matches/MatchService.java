@@ -10,6 +10,7 @@ import com.tacticalarena.engine.model.ManagerOrders;
 import com.tacticalarena.engine.model.MatchState;
 import com.tacticalarena.engine.model.PerTeam;
 import com.tacticalarena.engine.model.RoundResult;
+import com.tacticalarena.engine.model.Substitution;
 import com.tacticalarena.engine.model.TargetedOrder;
 import com.tacticalarena.engine.model.TeamId;
 import com.tacticalarena.engine.model.TeamTactics;
@@ -88,21 +89,34 @@ public class MatchService {
         TeamId human = blueHuman ? TeamId.BLUE : TeamId.RED;
         MatchState fixture = startState(setup);
         List<ManagerOrders> orders = new ArrayList<>();
-        for (PlayRequest.RoundOrders o : input) orders.add(validated(o, human, fixture));
-        MatchState start = new MatchState(fixture.engineVersion(), fixture.balanceVersion(), 0, 0, fixture.score(), fixture.ball(),
-                null, fixture.players(), fixture.activeOrders().with(human, orders.get(0)), fixture.firstHalfKickoff(),
-                fixture.rngState());
+        for (PlayRequest.RoundOrders o : input) orders.add(managerOrders(o));
+        OrderValidator.validate(orders.get(0), human, fixture);
+        MatchState start = fixture.withActiveOrders(fixture.activeOrders().with(human, orders.get(0)));
         SideSetup bot = human == TeamId.BLUE ? setup.red() : setup.blue();
         Policy botPolicy = policy(bot);
         Policy you = new ScriptedPolicy(orders);
         return new Scripted(start, human == TeamId.BLUE ? PerTeam.of(you, botPolicy) : PerTeam.of(botPolicy, you));
     }
 
-    /** One round's orders from an untrusted request, checked against the fixture they will be played in. */
-    private static ManagerOrders validated(PlayRequest.RoundOrders o, TeamId team, MatchState fixture) {
+    /**
+     * One round's orders from an untrusted request. Only their shape is checked here: who may be marked, substituted or
+     * moved depends on the state the round starts from, which the engine checks when it plays the round (D-094).
+     */
+    private static ManagerOrders managerOrders(PlayRequest.RoundOrders o) {
         if (o == null || o.formation() == null) throw new IllegalArgumentException("Each round needs a formation");
-        ManagerOrders m = new ManagerOrders(FormationId.fromLabel(o.formation()), o.tactics(), targeted(o.targeted()));
-        OrderValidator.validate(m, team, fixture);
+        List<Substitution> subs = new ArrayList<>();
+        if (o.substitutions() != null) {
+            for (PlayRequest.SubstitutionInput s : o.substitutions()) {
+                if (s == null) throw new IllegalArgumentException("Invalid substitution");
+                subs.add(new Substitution(s.outId(), s.inId()));
+            }
+        }
+        ManagerOrders m = new ManagerOrders(FormationId.fromLabel(o.formation()), o.tactics(), targeted(o.targeted()), subs, o.lineup());
+        TeamTactics t = m.tactics();
+        if (t == null || t.buildUp() == null || t.defensivePosture() == null || t.attackFocus() == null
+                || t.defensiveWidth() == null || t.afterRegain() == null) {
+            throw new IllegalArgumentException("Invalid tactics");
+        }
         return m;
     }
 
@@ -111,9 +125,16 @@ public class MatchService {
         return startState(setup);
     }
 
-    /** Throws if {@code orders} are not legal for {@code team} in this setup; nothing is played. */
-    public void validate(MatchSetup setup, TeamId team, PlayRequest.RoundOrders orders) {
-        validated(orders, team, startState(setup));
+    /**
+     * Throws if {@code orders} are not legal for {@code team} in the round after those already played ({@code blue} and
+     * {@code red}, equal-length, oldest first): the earlier rounds are replayed to find the players on the pitch and on
+     * the bench. Nothing is kept.
+     */
+    public void validateNext(MatchSetup setup, List<PlayRequest.RoundOrders> blue, List<PlayRequest.RoundOrders> red,
+                             TeamId team, PlayRequest.RoundOrders orders) {
+        ManagerOrders m = managerOrders(orders);
+        MatchState at = blue.isEmpty() ? startState(setup) : playBoth(setup, blue, red).finalState();
+        OrderValidator.validate(m, team, at, config.substitutions());
     }
 
     /**
@@ -128,11 +149,12 @@ public class MatchService {
         List<ManagerOrders> b = new ArrayList<>();
         List<ManagerOrders> r = new ArrayList<>();
         for (int i = 0; i < blue.size(); i++) {
-            b.add(validated(blue.get(i), TeamId.BLUE, fixture));
-            r.add(validated(red.get(i), TeamId.RED, fixture));
+            b.add(managerOrders(blue.get(i)));
+            r.add(managerOrders(red.get(i)));
         }
-        MatchState start = new MatchState(fixture.engineVersion(), fixture.balanceVersion(), 0, 0, fixture.score(), fixture.ball(),
-                null, fixture.players(), PerTeam.of(b.get(0), r.get(0)), fixture.firstHalfKickoff(), fixture.rngState());
+        OrderValidator.validate(b.get(0), TeamId.BLUE, fixture);
+        OrderValidator.validate(r.get(0), TeamId.RED, fixture);
+        MatchState start = fixture.withActiveOrders(PerTeam.of(b.get(0), r.get(0)));
         return MatchRunner.play(start, PerTeam.of(new ScriptedPolicy(b), new ScriptedPolicy(r)), config, b.size());
     }
 
@@ -155,9 +177,7 @@ public class MatchService {
         if (blue.squad() == null || red.squad() == null) throw new IllegalArgumentException("Both squads are required");
         MatchState fixture = Squads.createFixture(new FixtureOptions(blue.squad(), red.squad(),
                 formation(blue), formation(red), setup.seed(), blue.lineup(), red.lineup()));
-        PerTeam<ManagerOrders> orders = PerTeam.of(orders(fixture, TeamId.BLUE, blue), orders(fixture, TeamId.RED, red));
-        return new MatchState(fixture.engineVersion(), fixture.balanceVersion(), 0, 0, fixture.score(), fixture.ball(), null,
-                fixture.players(), orders, fixture.firstHalfKickoff(), fixture.rngState());
+        return fixture.withActiveOrders(PerTeam.of(orders(fixture, TeamId.BLUE, blue), orders(fixture, TeamId.RED, red)));
     }
 
     private static FormationId formation(SideSetup side) {

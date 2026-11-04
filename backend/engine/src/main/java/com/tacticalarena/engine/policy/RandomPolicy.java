@@ -2,7 +2,6 @@ package com.tacticalarena.engine.policy;
 
 import com.tacticalarena.engine.model.FormationId;
 import com.tacticalarena.engine.model.ManagerOrders;
-import com.tacticalarena.engine.model.Position;
 import com.tacticalarena.engine.model.PublicMatchView.PublicPlayer;
 import com.tacticalarena.engine.model.TargetedOrder;
 import com.tacticalarena.engine.model.TeamTactics;
@@ -46,7 +45,7 @@ public final class RandomPolicy implements Policy {
             targeted = new TargetedOrder.MarkPlayer(pick(opponents.stream().filter(p -> !p.goalkeeper()).toList()).id());
         } else {
             targeted = new TargetedOrder.TargetDefender(pick(opponents.stream()
-                    .filter(p -> p.position() == Position.CB || p.position() == Position.FB).toList()).id());
+                    .filter(p -> p.position().isDefender()).toList()).id());
         }
         return new ManagerOrders(pick(FormationId.values()), tactics, targeted);
     }

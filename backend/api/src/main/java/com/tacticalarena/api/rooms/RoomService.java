@@ -156,7 +156,7 @@ public class RoomService {
             if (room.pending.containsKey(team)) {
                 throw new IllegalArgumentException("Orders for round " + (room.rounds.size() + 1) + " are already sealed");
             }
-            matches.validate(room.setup(), team, orders);
+            matches.validateNext(room.setup(), room.orders.get(TeamId.BLUE), room.orders.get(TeamId.RED), team, orders);
             room.pending.put(team, orders);
             if (room.pending.size() == 2) play(room);
             return view(room, team, 0);

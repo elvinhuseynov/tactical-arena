@@ -49,7 +49,8 @@
 Individual positioning, leadership, consistency, match-only form, signature traits, specialist set-piece ratings. A captaincy effect should apply to organization, not generic teamwide boosts. Consistency affects variability, not mean performance. Form is capped and resets at the start of ranked matches.
 
 ## 4. Formations and positional responsibilities
-- **Spike:** support `4-3-3`, `4-4-2`, and `4-2-3-1` with default roles. `3-5-2` is an easy next formation, not necessary for the spike.
+- **Spike:** support `4-3-3`, `4-4-2`, and `4-2-3-1` with default roles. Added later at the owner's request (D-092): the 4-4-2 diamond, `4-1-4-1`, `3-5-2`, `3-4-3`, `5-3-2` and `5-4-1`, with wing-backs as a position of their own. Their balance is measured, not yet signed off.
+- A player plays the position of the slot he stands in, also after a change of formation or a move between rounds (D-093). Each side has a bench of seven and may make five substitutions in three round breaks plus half-time (D-094).
 - An outfield player has a primary position/zone and dynamic nearby zone preferences based on match state.
 - A formation sets initial anchors and relative responsibilities, not permanent hardcoded dots.
 - Formation changes can alter who covers which zone, affecting congestion, outlets, pressing coverage and defensive exposure.

@@ -11,8 +11,11 @@ export const PITCH_WIDTH_M = 68;
 export type TeamId = 'BLUE' | 'RED';
 export type Lane = 'LEFT_WIDE' | 'LEFT_HALF' | 'CENTER' | 'RIGHT_HALF' | 'RIGHT_WIDE';
 export type Band = 'DEFENSIVE' | 'BUILDUP' | 'ATTACKING' | 'FINAL_THIRD';
-export type Position = 'GK' | 'CB' | 'FB' | 'DM' | 'CM' | 'AM' | 'W' | 'ST';
-export type FormationLabel = '4-3-3' | '4-4-2' | '4-2-3-1';
+/** WB: a wing-back (D-092). */
+export type Position = 'GK' | 'CB' | 'FB' | 'WB' | 'DM' | 'CM' | 'AM' | 'W' | 'ST';
+/** `4-1-2-1-2` is the 4-4-2 diamond (D-092). */
+export type FormationLabel =
+  | '4-3-3' | '4-4-2' | '4-2-3-1' | '4-1-2-1-2' | '4-1-4-1' | '3-5-2' | '3-4-3' | '5-3-2' | '5-4-1';
 export type Archetype = 'BALANCED' | 'POSSESSION' | 'COUNTER';
 export type MatchPhase = 'FIRST_HALF' | 'HALF_TIME' | 'SECOND_HALF' | 'FULL_TIME';
 
@@ -48,6 +51,8 @@ export type PublicPlayer = {
   attributes: OutfieldAttributes | KeeperAttributes;
   /** The position he was picked for; differs from `position` when a lineup moved him to another slot (D-089). */
   naturalPosition: Position;
+  /** His slot in the side's formation, 0 the keeper (D-093). */
+  slot: number;
 };
 
 export type PublicMatchView = {
@@ -60,11 +65,18 @@ export type PublicMatchView = {
   ball: { x: number; y: number; holderId: string | null };
   possessionTeamId: TeamId | null;
   players: PublicPlayer[];
+  /** Each side's substitutes and substitutions made (D-094); public, like the benches announced before kick-off. */
+  benches: PerTeam<Bench>;
 };
+
+/** A substitute: his own position and ratings, and a full tank when he comes on. */
+export type BenchPlayer = { id: string; name: string; position: Position; attributes: OutfieldAttributes | KeeperAttributes };
+/** `windows`: round breaks at which the side has substituted, half-time not counted. */
+export type Bench = { players: BenchPlayer[]; used: number; windows: number };
 
 export type EventType =
   | 'MOVE' | 'PASS' | 'DRIBBLE' | 'INTERCEPTION' | 'TURNOVER'
-  | 'SHOT' | 'SAVE' | 'GOAL' | 'RESTART' | 'FATIGUE';
+  | 'SHOT' | 'SAVE' | 'GOAL' | 'RESTART' | 'FATIGUE' | 'SUBSTITUTION';
 
 /** Evidence describes observable circumstances only. */
 export type MatchEvent = {
@@ -148,7 +160,7 @@ export type SideSetup = {
   tactics: TeamTactics;
   targeted: TargetedInput;
   policySeed?: number;
-  /** Player ids in formation-slot order, keeper first (D-089); omitted keeps everyone in his own slot. */
+  /** Eleven ids of the squad or bench in formation-slot order, keeper first (D-089, D-094); omitted keeps everyone in his own slot. */
   lineup?: string[];
 };
 export type MatchSetup = { seed: number; blue: SideSetup; red: SideSetup };
@@ -203,13 +215,31 @@ export type MatchReplay = {
   }[];
 };
 
-export type RoundPlan = { roundIndex: number; formation: FormationLabel; tactics: TeamTactics; targeted: TargetedInput };
+export type RoundPlan = {
+  roundIndex: number;
+  formation: FormationLabel;
+  tactics: TeamTactics;
+  targeted: TargetedInput;
+  /** Made at the start of the round (D-094). */
+  substitutions?: Substitution[];
+};
 export type TacticalReveal = { finalScore: PerTeam<number>; plans: PerTeam<RoundPlan[]> };
 
 /* ---------- Round-by-round play vs a bot (POST /api/matches/play, D-078) ---------- */
 
-/** Your orders for one nine-minute round. */
-export type RoundOrders = { formation: FormationLabel; tactics: TeamTactics; targeted: TargetedInput };
+/** `outId` leaves the pitch for good and `inId` takes his slot at the start of the round (D-094). */
+export type Substitution = { outId: string; inId: string };
+/**
+ * Your orders for one nine-minute round. `substitutions` are made at its start; `lineup` (the eleven on the pitch in
+ * slot order after them, keeper first) moves players between slots (D-093).
+ */
+export type RoundOrders = {
+  formation: FormationLabel;
+  tactics: TeamTactics;
+  targeted: TargetedInput;
+  substitutions?: Substitution[];
+  lineup?: string[];
+};
 /** The side whose controller is MANUAL is you; `orders` are yours for rounds 1..k. */
 export type PlayRequest = { setup: MatchSetup; orders: RoundOrders[] };
 /** Round k only (public shapes); the bot's orders stay hidden until the full-time reveal. */

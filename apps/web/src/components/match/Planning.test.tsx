@@ -8,6 +8,7 @@ import { OrdersPanel } from '@/components/match/OrdersPanel';
 import { ShapePreviewPitch } from '@/components/match/ShapePreviewPitch';
 import type { PlayerEnergy } from '@/lib/fatigue';
 import { ORDER_GUIDE, type OrderGuide } from '@/lib/orderGuide';
+import { substitutionBlock } from '@/lib/formations';
 import { system } from '@/theme/system';
 import { sampleView } from '@/test/fixtureView';
 
@@ -43,20 +44,73 @@ describe('order choice cards', () => {
   });
 });
 
+/** The fixture demo answers with the sample view; the shape preview with a preview. */
+function stubApi() {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes('/fixtures/demo') ? sampleView() : previewWith(4000)))));
+}
+
+/** The view after round 3: Blue has a striker and a keeper on the bench and has used one substitution. */
+function viewWithBench() {
+  const view = sampleView();
+  const striker = view.players.find((p) => p.id === 'BLUE-10')!;
+  const keeper = view.players.find((p) => p.id === 'BLUE-1')!;
+  view.benches.blue = {
+    players: [{ id: 'BLUE-18', name: 'BLUE 18', position: 'ST', attributes: striker.attributes },
+      { id: 'BLUE-12', name: 'BLUE 12', position: 'GK', attributes: keeper.attributes }],
+    used: 1, windows: 1,
+  };
+  return view;
+}
+
 describe('sealed orders between rounds', () => {
+  const last: RoundOrders = { formation: '4-3-3', tactics: TACTICS, targeted: { kind: 'NONE', playerId: null } };
+  const energy = (): PlayerEnergy => ({ energy: 9000, percent: 90, tiringSince: null, asOf: 540 });
+
   it('lists exactly what changes from the last round before the orders are sealed', () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(previewWith(4000)))));
-    const last: RoundOrders = { formation: '4-3-3', tactics: TACTICS, targeted: { kind: 'NONE', playerId: null } };
+    stubApi();
     const onLock = vi.fn();
-    const players = sampleView().players;
-    const energy = (): PlayerEnergy => ({ energy: 9000, percent: 90, tiringSince: null, asOf: 540 });
-    wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" opponents={players.filter((p) => p.teamId === 'RED')} players={players}
+    wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={sampleView()}
       numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} />);
     expect(screen.getByText('Same as the last round.')).toBeTruthy();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Formation' }), { target: { value: '4-4-2' } });
+    fireEvent.click(screen.getByRole('button', { name: '4-4-2' }));
     expect(screen.getByText(/^Formation:/).textContent).toBe('Formation: 4-3-3 → 4-4-2');
     fireEvent.click(screen.getByRole('button', { name: 'Seal orders and play' }));
     expect(onLock).toHaveBeenCalledWith({ ...last, formation: '4-4-2' });
+  });
+
+  it('makes a substitution from the player card and sends it with the orders', async () => {
+    stubApi();
+    const onLock = vi.fn();
+    wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={viewWithBench()}
+      numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} />);
+    expect(screen.getByText(/Substitutions left: 4 of 5/)).toBeTruthy();
+    const slots = await waitFor(() => screen.getByRole('list', { name: 'Lineup by slot' }).querySelectorAll('button'));
+    fireEvent.click(slots[9]);
+    fireEvent.click(screen.getByRole('button', { name: 'Substitute' }));
+    fireEvent.click(screen.getByRole('button', { name: /#18 18/ }));
+    expect(screen.getByText('Substitution: BLUE 10 off, BLUE 18 on')).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Lineup by slot' }).querySelectorAll('button')[9].textContent).toContain('#18 BLUE 18');
+    expect(screen.getByText(/Substitutions left: 3 of 5/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Seal orders and play' }));
+    expect(onLock).toHaveBeenCalledWith({ ...last, substitutions: [{ outId: 'BLUE-10', inId: 'BLUE-18' }] });
+  });
+
+  it('aims a man-marking order by tapping the opponent on the pitch', () => {
+    stubApi();
+    const onLock = vi.fn();
+    wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={sampleView()}
+      numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Targeted order' }), { target: { value: 'MARK_PLAYER' } });
+    fireEvent.click(screen.getAllByRole('button', { name: '#10 RED 10, ST' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Seal orders and play' }));
+    expect(onLock).toHaveBeenCalledWith({ ...last, targeted: { kind: 'MARK_PLAYER', playerId: 'RED-10' } });
+  });
+
+  it('allows no substitution before kick-off or once the windows are used', () => {
+    expect(substitutionBlock(0, 0, 0)).toBe('Substitutions start after kick-off.');
+    expect(substitutionBlock(6, 3, 3)).toBe('All three substitution windows are used; half-time is still free.');
+    expect(substitutionBlock(5, 3, 3)).toBeNull();
+    expect(substitutionBlock(7, 5, 2)).toBe('All five substitutions are used.');
   });
 });
 

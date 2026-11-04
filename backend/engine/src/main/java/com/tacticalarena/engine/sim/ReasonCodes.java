@@ -51,7 +51,8 @@ public final class ReasonCodes {
             Map.entry("HEADER", "A headed attempt."),
             Map.entry("DEFLECTED_FOR_CORNER", "The shot was deflected behind for a corner."),
             Map.entry("PARRIED_FOR_CORNER", "The goalkeeper parried the shot behind for a corner."),
-            Map.entry("PLAYER_TIRING", "The player's energy has dropped noticeably."));
+            Map.entry("PLAYER_TIRING", "The player's energy has dropped noticeably."),
+            Map.entry("SUBSTITUTION", "A substitute came on in place of a teammate."));
 
     private ReasonCodes() {
     }
@@ -134,6 +135,7 @@ public final class ReasonCodes {
             case GOAL -> codes.add("GOAL_SCORED");
             case RESTART -> codes.add(String.valueOf(e.get("restart")));
             case FATIGUE -> codes.add("PLAYER_TIRING");
+            case SUBSTITUTION -> codes.add("SUBSTITUTION");
             case MOVE -> {
             }
         }

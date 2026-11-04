@@ -171,9 +171,11 @@ final class Positioning {
 
     /**
      * Corner or crossed free kick: attackers walk into the box, centre-backs included (they are the best headers,
-     * D-081), and the two full-backs stay back; defenders fill their own box.
+     * D-081), and the full-backs or wing-backs stay back, each on the inside of the other's flank (D-092: by the side
+     * his slot is on, as slot numbers did for a back four); defenders fill their own box.
      */
     private static void assignSetPiece(Sim sim, TeamId attack) {
+        List<FormationSlot> slots = Formations.slots(sim.orders.get(attack).formation());
         double[] boxY = {3800, 6200, 4600, 5400, 5000, 4200, 5800, 3400, 6600};
         int a = 0;
         for (Body b : sim.team(attack)) {
@@ -188,9 +190,9 @@ final class Positioning {
             if (b.keeper()) {
                 rx = Formations.GOALKEEPER_X + 2000;
                 ry = 5000;
-            } else if (b.position() == Position.FB) {
+            } else if (b.position() == Position.FB || b.position() == Position.WB) {
                 rx = 5200;
-                ry = b.base.slot() % 2 == 0 ? 4000 : 6000;
+                ry = slots.get(b.base.slot()).y() < 5000 ? 6000 : 4000;
             } else {
                 rx = 9000 + (a % 3) * 200;
                 ry = boxY[a % boxY.length];
@@ -332,7 +334,7 @@ final class Positioning {
                         case MID -> m.compactMid();
                         case HIGH -> m.compactHigh();
                     };
-                    double lineX = Formations.DEFENSIVE_LINE_X + (slot.x() - Formations.DEFENSIVE_LINE_X) * compact;
+                    double lineX = Formations.DEFENSIVE_LINE_X + (slot.outX() - Formations.DEFENSIVE_LINE_X) * compact;
                     double follow = m.ballFollowOutOfPossession() * (ballRx - 5000);
                     if (follow > 0) follow *= forwardFollow;
                     double holdLine = Math.min(m.holdLineDepth(), ballRx - m.holdLineBallGap());
@@ -353,12 +355,12 @@ final class Positioning {
     }
 
     /**
-     * COUNTER's full-backs and central midfielders who push forward in the regain window. With D-088 the most advanced
+     * COUNTER's full-backs, wing-backs and central midfielders who push forward in the regain window. With D-088 the most advanced
      * go first, and no one who would leave fewer than {@code restDefenceMin} teammates goal-side of the ball.
      */
     private static Set<Body> counterCommitters(Sim sim, TeamId team, double ballRx) {
         List<Body> candidates = sim.team(team).stream().filter(b -> b != sim.holder && (b.position() == Position.FB
-                || b.position() == Position.CM || b.position() == Position.DM)).toList();
+                || b.position() == Position.WB || b.position() == Position.CM || b.position() == Position.DM)).toList();
         if (sim.config.regainOrders().conditional() == 0) return new HashSet<>(candidates);
         int rest = sim.goalSideCount(team, ballRx, sim.holder);
         Set<Body> chosen = new HashSet<>();
@@ -386,7 +388,7 @@ final class Positioning {
             double back = (b.relX() - Pitch.rel(team, b.targetX)) * Pitch.LENGTH_M / Pitch.SIZE;
             if (back < r.minMeters()) continue;
             double role = switch (b.position()) {
-                case CB, FB -> r.roleDefender();
+                case CB, FB, WB -> r.roleDefender();
                 case DM -> r.roleHolding();
                 case CM -> r.roleMidfield();
                 default -> r.roleAttacker();

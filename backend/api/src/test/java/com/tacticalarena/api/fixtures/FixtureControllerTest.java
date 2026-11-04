@@ -28,7 +28,7 @@ class FixtureControllerTest {
 
     @Test
     void rejectsUnknownFormation() throws Exception {
-        mvc.perform(get("/api/fixtures/demo").param("redFormation", "3-5-2"))
+        mvc.perform(get("/api/fixtures/demo").param("redFormation", "4-6-0"))
                 .andExpect(status().isBadRequest());
     }
 }

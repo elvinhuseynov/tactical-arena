@@ -34,7 +34,7 @@ A press alters forward defender locations and available pressure. A direct instr
 type TeamId = 'BLUE' | 'RED';
 type Lane = 'LEFT_WIDE' | 'LEFT_HALF' | 'CENTER' | 'RIGHT_HALF' | 'RIGHT_WIDE';
 type Band = 'DEFENSIVE' | 'BUILDUP' | 'ATTACKING' | 'FINAL_THIRD';
-type FormationId = '4-3-3' | '4-4-2' | '4-2-3-1';
+type FormationId = '4-3-3' | '4-4-2' | '4-2-3-1' | '4-1-2-1-2' | '4-1-4-1' | '3-5-2' | '3-4-3' | '5-3-2' | '5-4-1'; // D-092
 
 type OutfieldAttributes = {
   pace: number; passing: number; ballControl: number;
@@ -72,6 +72,8 @@ type ManagerOrders = {
   formation: FormationId;
   tactics: TeamTactics;
   targetedOrder: TargetedOrder;
+  substitutions?: { outId: string; inId: string }[]; // D-094: made at the start of the round, then cleared
+  lineup?: string[]; // D-093: the eleven in slot order after substitutions; applies once
   // Do not add private conditional plans here until an actual engine rule exists.
 };
 
@@ -125,7 +127,7 @@ The exact types may evolve, but the guarantees (purity, seed, 22 records, inform
 - Player IDs unique; targeted IDs must exist, belong to the opponent, and be legal targets.
 - `roundIndex` and simulation time advance monotonically. Halftime at simulation 2700 s; full time at 5400 s.
 - No negative stamina; no goals without corresponding shot/goal event; no player actions at unreachable coordinates.
-- Valid formations have exactly 10 outfield slots. Tactical plans may persist unchanged between rounds.
+- Valid formations have exactly 10 outfield slots, each in its own zone. Tactical plans may persist unchanged between rounds; substitutions and moves apply once (D-093, D-094).
 - Every event logged once in increasing `(second, sequence)` order (add sequence index if multiple events share a second).
 - All randomness comes from `rngState`; never `Math.random()` inside simulation. Never use `Date.now()` in the pure core.
 - Avoid nondeterministic iteration order, non-versioned configs, floating point cross-platform surprises where they matter.

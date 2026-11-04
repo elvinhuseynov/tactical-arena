@@ -35,11 +35,13 @@ public final class RoundSimulator {
         for (TeamId team : TeamId.values()) {
             ManagerOrders submitted = orders.get(team);
             if (submitted != null) {
-                OrderValidator.validate(submitted, team, state);
+                OrderValidator.validate(submitted, team, state, config.substitutions());
                 active = active.with(team, submitted);
             }
         }
-        Sim sim = new Sim(state, active, config);
+        Changes.Applied changed = Changes.apply(state, active);
+        Sim sim = new Sim(changed.state(), changed.orders(), config);
+        sim.substitutions = changed.made();
         sim.run();
         MatchState next = sim.nextState();
         MatchStateValidator.validate(next);

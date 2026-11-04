@@ -21,6 +21,7 @@ function team(teamId: TeamId): PublicPlayer[] {
     goalkeeper: i === 0,
     attributes: { shotStopping: 80, distribution: 72, handling: 79 },
     naturalPosition: ORDER[i],
+    slot: i,
   }));
 }
 
@@ -35,5 +36,6 @@ export function sampleView(): PublicMatchView {
     ball: { x: 5000, y: 5000, holderId: null },
     possessionTeamId: null,
     players: [...team('BLUE'), ...team('RED')],
+    benches: { blue: { players: [], used: 0, windows: 0 }, red: { players: [], used: 0, windows: 0 } },
   };
 }

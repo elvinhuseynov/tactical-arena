@@ -1,0 +1,47 @@
+import type { Broadcast, MatchReplay } from '@tactical-arena/contracts';
+import { describe, expect, it } from 'vitest';
+import { buildTimeline, sampleAt } from '@/lib/replay';
+import { fullRoster, latestView, onPitchByRound } from '@/lib/roster';
+import { sampleView } from '@/test/fixtureView';
+
+type Frame = Broadcast['frames'][number];
+const frame = (ds: number, x: number): Frame => ({
+  ds, ball: { x, y: 5000 }, ballState: 'HELD', holderId: null, phase: 'PLAY', phaseTeam: null, xy: [x, 5000],
+});
+
+/** Round 1 is played by BLUE-10; at the start of round 2 BLUE-18 comes on in his place (D-094). */
+function replayWithSubstitution(): MatchReplay {
+  const kickoff = sampleView();
+  const striker = kickoff.players.find((p) => p.id === 'BLUE-10')!;
+  kickoff.benches.blue = { players: [{ id: 'BLUE-18', name: 'BLUE 18', position: 'ST', attributes: striker.attributes }], used: 0, windows: 0 };
+  const after2 = sampleView();
+  after2.players = after2.players.map((p) => (p.id === 'BLUE-10' ? { ...p, id: 'BLUE-18', name: 'BLUE 18' } : p));
+  after2.benches.blue = { players: [], used: 1, windows: 1 };
+  const round = (i: number, id: string, frames: Frame[], after = sampleView()) => ({
+    summary: { fromSecond: i * 540, toSecond: (i + 1) * 540 } as MatchReplay['rounds'][number]['summary'],
+    events: [], broadcast: { playerIds: [id], frames, flights: [], cues: [] }, after,
+  });
+  return {
+    engineVersion: 'e', balanceVersion: 'b', seed: 1, kickoff,
+    rounds: [round(0, 'BLUE-10', [frame(0, 1000), frame(5390, 2000)]), round(1, 'BLUE-18', [frame(5400, 8000), frame(10790, 9000)], after2)],
+  };
+}
+
+describe('players over time', () => {
+  it('knows every substitute by name and number before he comes on', () => {
+    const roster = fullRoster(replayWithSubstitution());
+    expect(roster.map((p) => p.id)).toContain('BLUE-18');
+    expect(roster.find((p) => p.id === 'BLUE-18')).toMatchObject({ name: 'BLUE 18', position: 'ST', energy: 10000 });
+  });
+
+  it('draws each round with its own players and never slides one player into another across a substitution', () => {
+    const replay = replayWithSubstitution();
+    const timeline = buildTimeline(replay);
+    const late = sampleAt(timeline, 539.5);
+    expect([...late.players.keys()]).toEqual(['BLUE-10']);
+    expect(late.players.get('BLUE-10')!.x).toBe(2000);
+    expect([...sampleAt(timeline, 540).players.keys()]).toEqual(['BLUE-18']);
+    expect(onPitchByRound(replay)[1].some((p) => p.id === 'BLUE-18')).toBe(true);
+    expect(latestView(replay).benches.blue.used).toBe(1);
+  });
+});

@@ -126,4 +126,31 @@ class RoomControllerTest {
         assertThat(a.get("plans").get("red").get(9).get("tactics").get("defensivePosture").asText()).isEqualTo("LOW");
         assertThat(a.get("finalScore").get("blue").asInt() + a.get("finalScore").get("red").asInt()).isEqualTo(goals);
     }
+
+    @Test
+    void aSubstitutionStaysSecretUntilItsRoundIsPlayedAndIsThenSeenByBoth() throws Exception {
+        JsonNode blue = seat("/api/rooms", HOST);
+        String code = blue.get("code").asText();
+        JsonNode red = seat("/api/rooms/" + code + "/join", GUEST);
+        String blueToken = blue.get("token").asText();
+        String redToken = red.get("token").asText();
+        view(code, redToken).andExpect(jsonPath("$.kickoff.benches.blue.players.length()").value(7));
+        String early = BLUE_ORDERS.replace("}}\n", "}, \"substitutions\": [{\"outId\": \"BLUE-POSSESSION-10\", \"inId\": \"BLUE-POSSESSION-18\"}]}\n");
+        seal(code, blueToken, early).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Substitutions are made between rounds, not before kick-off"));
+        seal(code, blueToken, BLUE_ORDERS).andExpect(status().isOk());
+        seal(code, redToken, RED_ORDERS).andExpect(status().isOk());
+
+        seal(code, blueToken, early).andExpect(status().isOk());
+        String redSees = view(code, redToken).andReturn().getResponse().getContentAsString();
+        assertThat(redSees).doesNotContain("SUBSTITUTION").doesNotContain("\"inId\"");
+        seal(code, redToken, RED_ORDERS).andExpect(status().isOk());
+        JsonNode after = body(view(code, redToken));
+        JsonNode first = after.get("rounds").get(1).get("events").get(0);
+        assertThat(first.get("type").asText()).isEqualTo("SUBSTITUTION");
+        assertThat(first.get("actorId").asText()).isEqualTo("BLUE-POSSESSION-18");
+        assertThat(after.get("rounds").get(1).get("after").get("benches").get("blue").get("used").asInt()).isEqualTo(1);
+        seal(code, blueToken, BLUE_ORDERS.replace("}}\n", "}, \"substitutions\": [{\"outId\": \"BLUE-POSSESSION-10\", \"inId\": \"BLUE-POSSESSION-17\"}]}\n"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("BLUE-POSSESSION-10 is not on the pitch for this side"));
+    }
 }

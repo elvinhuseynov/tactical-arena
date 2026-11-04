@@ -10,7 +10,13 @@ export type Cue = { at: number; event: MatchEvent };
 
 /** The whole match on one clock, in seconds. */
 export type Timeline = {
+  /** Players in kick-off order (the first round's track). */
   playerIds: string[];
+  /**
+   * Order of each frame's `xy` pairs: its round's track. Substitutions and moves between slots change it between rounds
+   * (D-093, D-094); rounds with the same players share one array, so a frame can be interpolated into the next.
+   */
+  frameIds: string[][];
   times: number[];
   frames: BroadcastFrame[];
   flights: Flight[];
@@ -31,6 +37,12 @@ export type Sample = {
 /** Flattens every round's broadcast track onto one clock. */
 export function buildTimeline(replay: MatchReplay): Timeline {
   const frames = replay.rounds.flatMap((r) => r.broadcast.frames);
+  const frameIds: string[][] = [];
+  let ids: string[] = [];
+  for (const r of replay.rounds) {
+    if (r.broadcast.playerIds.join() !== ids.join()) ids = r.broadcast.playerIds;
+    for (let i = 0; i < r.broadcast.frames.length; i++) frameIds.push(ids);
+  }
   const events = new Map(replay.rounds.flatMap((r) => r.events).map((e) => [e.id, e]));
   const cues: Cue[] = [];
   for (const c of replay.rounds.flatMap((r) => r.broadcast.cues)) {
@@ -40,6 +52,7 @@ export function buildTimeline(replay: MatchReplay): Timeline {
   const last = replay.rounds.at(-1);
   return {
     playerIds: replay.rounds[0]?.broadcast.playerIds ?? [],
+    frameIds,
     times: frames.map((f) => f.ds / 10),
     frames,
     flights: replay.rounds.flatMap((r) => r.broadcast.flights),
@@ -74,10 +87,12 @@ const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
  * With {@code interpolate} false it shows the latest recorded frame as it was recorded.
  */
 export function sampleAt(timeline: Timeline, t: number, interpolate = true): Sample {
-  const { times, frames, playerIds } = timeline;
+  const { times, frames } = timeline;
   const i = Math.max(0, frameIndexAt(times, t));
   const a = frames[i];
-  const b = interpolate ? frames[i + 1] : undefined;
+  const playerIds = timeline.frameIds[i] ?? timeline.playerIds;
+  // Across a substitution the players differ, so the next frame is a cut.
+  const b = interpolate && timeline.frameIds[i + 1] === timeline.frameIds[i] ? frames[i + 1] : undefined;
   const span = b ? times[i + 1] - times[i] : 0;
   const f = span > 0 ? Math.min(1, Math.max(0, (t - times[i]) / span)) : 0;
   const players = new Map<string, Point>();

@@ -5,8 +5,8 @@ import NextLink from 'next/link';
 import { Pitch } from '@/components/pitch/Pitch';
 import type { FixtureQuery } from '@/lib/api';
 import { useT } from '@/i18n/provider';
+import { FORMATIONS } from '@/lib/formations';
 
-const FORMATIONS = ['4-3-3', '4-4-2', '4-2-3-1'];
 const SQUADS = ['BALANCED', 'POSSESSION', 'COUNTER'];
 function Segmented({ query, field, options }: { query: FixtureQuery; field: keyof FixtureQuery; options: string[] }) {
   const trn = useT();
@@ -37,7 +37,7 @@ function TeamControls({ team, query }: { team: TeamId; query: FixtureQuery }) {
         {trn(team === 'BLUE' ? 'Blue' : 'Red')}
       </Text>
       <Segmented query={query} field={`${prefix}Squad`} options={SQUADS} />
-      <Segmented query={query} field={`${prefix}Formation`} options={FORMATIONS} />
+      <Segmented query={query} field={`${prefix}Formation`} options={FORMATIONS as string[]} />
     </Stack>
   );
 }

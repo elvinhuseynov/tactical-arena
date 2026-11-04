@@ -158,10 +158,11 @@ function PlayerTable({ team, players, numbers, energy, replay }: {
   );
 }
 
-type Filter = 'goals' | 'shots' | 'turnovers' | 'setPieces' | 'fatigue' | 'orders' | 'all';
+type Filter = 'goals' | 'shots' | 'turnovers' | 'setPieces' | 'fatigue' | 'subs' | 'orders' | 'all';
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'goals', label: 'Goals' }, { value: 'shots', label: 'Shots' }, { value: 'turnovers', label: 'Ball won' },
-  { value: 'setPieces', label: 'Set pieces' }, { value: 'fatigue', label: 'Fatigue' }, { value: 'orders', label: 'Order changes' },
+  { value: 'setPieces', label: 'Set pieces' }, { value: 'fatigue', label: 'Fatigue' }, { value: 'subs', label: 'Substitutions' },
+  { value: 'orders', label: 'Order changes' },
   { value: 'all', label: 'Every action' },
 ];
 
@@ -171,7 +172,8 @@ function matches(e: MatchEvent, active: Set<Filter>): boolean {
     || (active.has('shots') && (e.type === 'SHOT' || e.type === 'SAVE'))
     || (active.has('turnovers') && (e.type === 'INTERCEPTION' || e.type === 'TURNOVER'))
     || (active.has('setPieces') && (e.type === 'RESTART' || typeof e.evidence.setPiece === 'string'))
-    || (active.has('fatigue') && e.type === 'FATIGUE');
+    || (active.has('fatigue') && e.type === 'FATIGUE')
+    || (active.has('subs') && e.type === 'SUBSTITUTION');
 }
 
 function Timeline({ replay, reveal, players, cueTime, onSeek }: {
@@ -182,7 +184,7 @@ function Timeline({ replay, reveal, players, cueTime, onSeek }: {
   onSeek: (s: number) => void;
 }) {
   const trn = useT();
-  const [active, setActive] = useState<Set<Filter>>(new Set(['goals', 'shots', 'fatigue', 'orders']));
+  const [active, setActive] = useState<Set<Filter>>(new Set(['goals', 'shots', 'fatigue', 'subs', 'orders']));
   const changes = useMemo(() => adjustments(reveal, replay.rounds.map((r) => r.summary), players, trn), [reveal, replay, players, trn]);
   const explanations = useMemo(
     () => new Map(replay.rounds.flatMap((r) => r.summary.keyEvents.map((k) => [k.eventId, eventExplanations(k, trn)] as const))),

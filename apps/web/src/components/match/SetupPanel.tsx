@@ -8,8 +8,9 @@ import type {
   Archetype, FormationLabel, MatchSetup, PublicPlayer, SideSetup, TargetedInput, TeamId, TeamTactics,
 } from '@tactical-arena/contracts';
 import type { ReactNode } from 'react';
-import { CONTROLLERS, FORMATIONS, SQUADS, TARGETED, TEAM_NAME } from '@/lib/matchText';
-import { FormationSelector } from '@/components/match/FormationSelector';
+import { CONTROLLERS, SQUADS, TARGETED, TEAM_NAME } from '@/lib/matchText';
+import { FORMATION_NAME, FORMATIONS, isDefender } from '@/lib/formations';
+import { FormationSelector, OpponentBoard } from '@/components/match/FormationSelector';
 import { OrderChoice } from '@/components/match/OrderChoice';
 import { ShapePreviewPitch } from '@/components/match/ShapePreviewPitch';
 import { applyLineup, pool } from '@/lib/lineup';
@@ -63,23 +64,25 @@ export type Plan = { formation?: FormationLabel; tactics: TeamTactics; targeted:
  * The five team orders as choice cards, the targeted order, and (with {@code formation} set) the formation. With
  * {@code preview} it also shows where the engine sends your players for these orders.
  */
-export function PlanFields({ plan, opponents, onChange, preview }: {
+export function PlanFields({ plan, opponents, onChange, preview, atKickoff = false }: {
   plan: Plan;
   /** Opposing line-up, for targeted orders; empty while it loads. */
   opponents: PublicPlayer[];
   onChange: (plan: Plan) => void;
   preview?: { squad: Archetype; formation: FormationLabel };
+  /** Before kick-off the opponents stand at their formation's spots. */
+  atKickoff?: boolean;
 }) {
   const trn = useT();
-  const targets = opponents.filter((p) =>
-    plan.targeted.kind === 'TARGET_DEFENDER' ? p.position === 'CB' || p.position === 'FB' : !p.goalkeeper);
+  const canTarget = (p: PublicPlayer) => (plan.targeted.kind === 'TARGET_DEFENDER' ? isDefender(p.position) : !p.goalkeeper);
+  const targets = opponents.filter(canTarget);
   return (
     <Stack gap="5">
       {plan.formation && (
         <Select
           label={trn("Formation")}
           value={plan.formation}
-          options={FORMATIONS.map((f) => ({ value: f, label: f }))}
+          options={FORMATIONS.map((f) => ({ value: f, label: FORMATION_NAME[f] ?? f }))}
           onChange={(formation) => onChange({ ...plan, formation })}
         />
       )}
@@ -110,6 +113,10 @@ export function PlanFields({ plan, opponents, onChange, preview }: {
           onChange={(playerId) => onChange({ ...plan, targeted: { ...plan.targeted, playerId: playerId || null } })}
         />
       )}
+      {plan.targeted.kind !== 'NONE' && opponents.length > 0 && (
+        <OpponentBoard team={opponents[0].teamId} players={opponents} atKickoff={atKickoff} selectable={canTarget} selected={plan.targeted.playerId}
+          onPick={(playerId) => onChange({ ...plan, targeted: { ...plan.targeted, playerId } })} />
+      )}
       {preview && <ShapePreviewPitch squad={preview.squad} formation={plan.formation ?? preview.formation} tactics={plan.tactics} />}
     </Stack>
   );
@@ -120,11 +127,13 @@ export function planComplete(plan: Plan): boolean {
   return plan.targeted.kind === 'NONE' || plan.targeted.playerId !== null;
 }
 
-function SideCard({ team, side, squad, opponents, mode, onChange }: {
+function SideCard({ team, side, squad, bench, opponents, mode, onChange }: {
   team: TeamId;
   side: SideSetup;
   /** This side's generated players in slot order, for the formation selector; empty while loading. */
   squad: PublicPlayer[];
+  /** Its substitutes (D-094), who may start instead. */
+  bench: PublicPlayer[];
   /** The opposing side as it will be fielded, for targeted orders. */
   opponents: PublicPlayer[];
   mode: MatchMode;
@@ -148,7 +157,8 @@ function SideCard({ team, side, squad, opponents, mode, onChange }: {
       <FormationSelector
         team={team}
         formation={side.formation}
-        squad={squad}
+        slots={squad}
+        bench={bench.filter((p) => !side.lineup?.includes(p.id)).concat(side.lineup ? squad.filter((p) => !side.lineup!.includes(p.id)) : [])}
         lineup={side.lineup}
         onFormation={(formation) => onChange({ ...side, formation })}
         onLineup={(lineup) => onChange({ ...side, lineup })}
@@ -175,6 +185,7 @@ function SideCard({ team, side, squad, opponents, mode, onChange }: {
           <PlanFields
             plan={{ tactics: side.tactics, targeted: side.targeted }}
             opponents={opponents}
+            atKickoff
             onChange={(plan) => onChange({ ...side, tactics: plan.tactics, targeted: plan.targeted })}
             preview={team === 'BLUE' ? { squad: side.squad, formation: side.formation } : undefined}
           />
@@ -214,10 +225,12 @@ export function setupComplete(setup: MatchSetup): boolean {
   return [setup.blue, setup.red].every((s) => s.controller !== 'MANUAL' || planComplete(s));
 }
 
-export function SetupPanel({ setup, mode, lineup, pending, error, onChange, onModeChange, onKickOff }: {
+export function SetupPanel({ setup, mode, lineup, benches, pending, error, onChange, onModeChange, onKickOff }: {
   setup: MatchSetup;
   mode: MatchMode;
   lineup: PublicPlayer[];
+  /** Each side's substitutes, by team. */
+  benches: Record<TeamId, PublicPlayer[]>;
   pending: boolean;
   error: UserMessage | null;
   onChange: (setup: MatchSetup) => void;
@@ -240,7 +253,9 @@ export function SetupPanel({ setup, mode, lineup, pending, error, onChange, onMo
               team={team}
               side={setup[key]}
               squad={pool(lineup, team, trn)}
-              opponents={applyLineup(pool(lineup, team === 'BLUE' ? 'RED' : 'BLUE', trn), (team === 'BLUE' ? setup.red : setup.blue).lineup, trn)}
+              bench={benches[team]}
+              opponents={applyLineup(pool(lineup, team === 'BLUE' ? 'RED' : 'BLUE', trn), (team === 'BLUE' ? setup.red : setup.blue).lineup,
+                benches[team === 'BLUE' ? 'RED' : 'BLUE'], trn)}
               mode={mode}
               onChange={(side) => onChange({ ...setup, [key]: side })}
             />

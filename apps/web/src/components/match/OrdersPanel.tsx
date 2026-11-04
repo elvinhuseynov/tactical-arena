@@ -4,13 +4,18 @@ import type { UserMessage } from '@/i18n/core';
 
 import { useT } from '@/i18n/provider';
 import { Box, Button, HStack, SimpleGrid, Stack, Text, chakra } from '@chakra-ui/react';
-import type { Archetype, PublicPlayer, RoundOrders, TeamId } from '@tactical-arena/contracts';
+import type { Archetype, PublicMatchView, PublicPlayer, RoundOrders, Substitution, TeamId } from '@tactical-arena/contracts';
 import { useState } from 'react';
+import { FormationSelector } from '@/components/match/FormationSelector';
 import { TiringBadge } from '@/components/match/PlayersPanel';
 import { PlanFields, planComplete, type Plan } from '@/components/match/SetupPanel';
 import type { PlayerEnergy } from '@/lib/fatigue';
 import { orderChanges } from '@/lib/insights';
 import { TEAM_NAME, type PlayerLookup } from '@/lib/matchText';
+import { substitutionBlock, SUBSTITUTIONS } from '@/lib/formations';
+import { pool } from '@/lib/lineup';
+import { benchOf } from '@/lib/roster';
+import { useFormationSlots } from '@/lib/useFormationSlots';
 
 /** Disabled while the round is being played, so sealed orders cannot be edited. */
 const Fieldset = chakra('fieldset');
@@ -64,16 +69,15 @@ function FatigueCheck({ team, you, players, numbers, energy }: {
  * Between rounds: your orders for the next nine minutes. The other side (a bot, or another manager when
  * {@code opponentName} is given) decides at the same moment and never sees these.
  */
-export function OrdersPanel({ nextRound, lastOrders, squad, opponents, players, numbers, energy, pending, error, onLock, you = 'BLUE',
+export function OrdersPanel({ nextRound, lastOrders, squad, view, numbers, energy, pending, error, onLock, you = 'BLUE',
   opponentName }: {
   /** Zero-based index of the round these orders are for. */
   nextRound: number;
   /** Your squad, for the shape preview. */
   squad: Archetype;
   lastOrders: RoundOrders;
-  /** Red's players, with energy as recorded at the end of the last round. */
-  opponents: PublicPlayer[];
-  players: PublicPlayer[];
+  /** The match as the last round ended (or at kick-off): who is on the pitch, in which slot, and both benches. */
+  view: PublicMatchView;
   numbers: Map<string, number>;
   energy: (id: string) => PlayerEnergy;
   pending: boolean;
@@ -85,13 +89,44 @@ export function OrdersPanel({ nextRound, lastOrders, squad, opponents, players, 
   opponentName?: string;
 }) {
   const trn = useT();
-  const [plan, setPlan] = useState<Plan>(lastOrders);
+  const [plan, setPlan] = useState<Plan>({ formation: lastOrders.formation, tactics: lastOrders.tactics, targeted: lastOrders.targeted });
   const other: TeamId = you === 'BLUE' ? 'RED' : 'BLUE';
   const from = nextRound * 9;
   const halfTime = nextRound === 5;
-  const lookup: PlayerLookup = new Map(players.map((p) => [p.id, { name: p.name, teamId: p.teamId, number: numbers.get(p.id) ?? 0 }]));
-  const next = { formation: plan.formation ?? lastOrders.formation, tactics: plan.tactics, targeted: plan.targeted };
+  const players = view.players;
+  const mine = pool(players, you, trn);
+  const bench = benchOf(view, you);
+  const opponents = pool(players, other, trn).map((p) => ({ ...p, energy: energy(p.id).energy }));
+  const benchState = (you === 'BLUE' ? view.benches?.blue : view.benches?.red) ?? { players: [], used: 0, windows: 0 };
+  const [subs, setSubs] = useState<Substitution[]>([]);
+  const [lineup, setLineup] = useState<string[]>(() => mine.map((p) => p.id));
+  const formation = plan.formation ?? lastOrders.formation;
+  const slots = useFormationSlots(squad, formation, you);
+  const lookup: PlayerLookup = new Map([...players, ...bench].map((p) => [p.id, { name: p.name, teamId: p.teamId, number: numbers.get(p.id) ?? 0 }]));
+  /** Where everyone would stand with the substitutions but no moves: each substitute in the slot of the man he replaces. */
+  const baseline = mine.map((p) => subs.find((s) => s.outId === p.id)?.inId ?? p.id);
+  const moved = lineup.some((id, k) => id !== baseline[k]);
+  const next: RoundOrders = {
+    formation, tactics: plan.tactics, targeted: plan.targeted,
+    ...(subs.length ? { substitutions: subs } : {}),
+    ...(moved ? { lineup } : {}),
+  };
   const changes = orderChanges(lastOrders, next, lookup, trn);
+  const block = nextRound === 0 ? substitutionBlock(0, 0, 0)
+    : benchState.used + subs.length >= SUBSTITUTIONS.max ? substitutionBlock(nextRound, SUBSTITUTIONS.max, 0)
+      : subs.length === 0 ? substitutionBlock(nextRound, benchState.used, benchState.windows) : null;
+  const name = (id: string) => lookup.get(id)?.name ?? id;
+  const substitute = (slot: number, inId: string) => {
+    const out = lineup[slot];
+    const planned = subs.find((s) => s.inId === out);
+    setSubs(planned ? subs.map((s) => (s === planned ? { ...s, inId } : s)) : [...subs, { outId: out, inId }]);
+    setLineup(lineup.map((id, k) => (k === slot ? inId : id)));
+  };
+  const undo = (sub: Substitution) => {
+    setSubs(subs.filter((s) => s !== sub));
+    setLineup(lineup.map((id) => (id === sub.inId ? sub.outId : id)));
+  };
+  const energyPercent = (id: string) => energy(id).percent;
   return (
     <Stack gap="4" p={{ base: 4, md: 5 }} bg="surface.card" rounded="card" borderWidth="2px" borderColor="accent">
       <Stack gap="1">
@@ -113,11 +148,36 @@ export function OrdersPanel({ nextRound, lastOrders, squad, opponents, players, 
         </SimpleGrid>
       </Stack>
       <Fieldset disabled={pending} border="0" p="0" m="0" minW="0">
-        <PlanFields plan={plan} opponents={opponents} onChange={setPlan} preview={{ squad, formation: next.formation }} />
+        <Stack gap="5">
+          <Stack gap="2" p="3" rounded="xl" borderWidth="1px" borderColor="hairline">
+            <HStack justify="space-between" gap="2" wrap="wrap">
+              <Text textStyle="caption" fontWeight="600">{trn("Lineup and substitutions")}</Text>
+              <Text textStyle="caption" color="ink.secondary">
+                {trn("Substitutions left: {0} of {1} · windows used: {2} of {3} (half-time is free)", [
+                  SUBSTITUTIONS.max - benchState.used - subs.length, SUBSTITUTIONS.max, benchState.windows, SUBSTITUTIONS.windows])}
+              </Text>
+            </HStack>
+            <FormationSelector team={you} formation={formation} slots={slots} lineup={lineup} players={[...mine, ...bench]}
+              bench={bench.filter((p) => !subs.some((s) => s.inId === p.id))} energy={energyPercent} inMatch
+              substituteBlock={block} onLineup={(l) => l && setLineup(l)} onSubstitute={substitute}
+              onFormation={(f) => setPlan({ ...plan, formation: f })} />
+          </Stack>
+          <PlanFields plan={{ tactics: plan.tactics, targeted: plan.targeted }} opponents={opponents} atKickoff={nextRound === 0}
+            onChange={(p) => setPlan({ ...plan, tactics: p.tactics, targeted: p.targeted })} preview={{ squad, formation }} />
+        </Stack>
       </Fieldset>
       <Stack gap="1" p="3" rounded="xl" borderWidth="1px" borderColor="hairline" aria-live="polite">
         <Text textStyle="caption" fontWeight="600">{trn("Your orders for {0}′–{1}′", [from, from + 9])}</Text>
-        {changes.length === 0 ? (
+        {subs.map((s) => (
+          <HStack key={s.inId} gap="2" textStyle="caption" wrap="wrap">
+            <Text>{trn("Substitution: {0} off, {1} on", [name(s.outId), name(s.inId)])}</Text>
+            <Button size="2xs" variant="ghost" rounded="full" onClick={() => undo(s)} disabled={pending}>{trn("Undo")}</Button>
+          </HStack>
+        ))}
+        {moved && lineup.map((id, k) => (id !== baseline[k] && slots[k] ? (
+          <Text key={id} textStyle="caption">{trn("Moved: {0} to {1}", [name(id), trn(slots[k].position)])}</Text>
+        ) : null))}
+        {changes.length === 0 && subs.length === 0 && !moved ? (
           <Text textStyle="caption" color="ink.secondary">{trn("Same as the last round.")}</Text>
         ) : (
           changes.map((c) => (

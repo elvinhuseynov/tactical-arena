@@ -3,7 +3,6 @@ package com.tacticalarena.engine.policy;
 import com.tacticalarena.engine.model.EventType;
 import com.tacticalarena.engine.model.MatchEvent;
 import com.tacticalarena.engine.model.OutfieldAttributes;
-import com.tacticalarena.engine.model.Position;
 import com.tacticalarena.engine.model.PublicMatchView.PublicPlayer;
 import com.tacticalarena.engine.model.ReplayFrame;
 import com.tacticalarena.engine.model.TeamId;
@@ -124,7 +123,7 @@ public final class Observations {
     /** The slowest opponent defender by public pace rating. */
     public static Optional<String> slowestOpponentDefender(PolicyContext ctx) {
         return ctx.view().players().stream()
-                .filter(p -> p.teamId() == ctx.opponent() && (p.position() == Position.CB || p.position() == Position.FB))
+                .filter(p -> p.teamId() == ctx.opponent() && p.position().isDefender())
                 .min(Comparator.comparingInt((PublicPlayer p) -> ((OutfieldAttributes) p.attributes()).pace())
                         .thenComparing(PublicPlayer::id))
                 .map(PublicPlayer::id);

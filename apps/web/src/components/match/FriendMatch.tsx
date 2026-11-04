@@ -2,7 +2,7 @@
 
 import { Box, Button, Field, HStack, Input, SegmentGroup, SimpleGrid, Stack, Text } from '@chakra-ui/react';
 import type {
-  Archetype, FormationLabel, MatchReplay, PublicPlayer, RoomSeat, RoomView, RoundOrders, TeamId, TeamTactics,
+  Archetype, FormationLabel, MatchReplay, PublicMatchView, RoomSeat, RoomView, RoundOrders, TeamId, TeamTactics,
 } from '@tactical-arena/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { UserMessage } from '@/i18n/core';
@@ -18,6 +18,7 @@ import {
 import type { PlayerEnergy } from '@/lib/fatigue';
 import { store, useInviteCode, useStored } from '@/lib/browserState';
 import { pool } from '@/lib/lineup';
+import { benchOf } from '@/lib/roster';
 import { SQUADS, TEAM_NAME } from '@/lib/matchText';
 import { fluidSegments } from '@/components/ui/fluidSegments';
 
@@ -66,10 +67,11 @@ function Lobby({ mode, onModeChange, initialCode, initialName, onSeat }: {
   const [squad, setSquad] = useState<Archetype>('BALANCED');
   const [formation, setFormation] = useState<FormationLabel>('4-3-3');
   const [lineup, setLineup] = useState<string[] | undefined>(undefined);
-  const [players, setPlayers] = useState<PublicPlayer[]>([]);
+  const [fixture, setFixture] = useState<PublicMatchView | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<UserMessage | null>(null);
   const team: TeamId = role === 'create' ? 'BLUE' : 'RED';
+  const slots = fixture ? pool(fixture.players, team) : [];
 
   useEffect(() => {
     let cancelled = false;
@@ -80,7 +82,7 @@ function Lobby({ mode, onModeChange, initialCode, initialName, onSeat }: {
     fetch(`/api/fixtures/demo?${params}`, { headers: { 'Accept-Language': browserLocale() } })
       .then(async (res) => {
         if (!res.ok) throw new Error(`API responded ${res.status}`);
-        if (!cancelled) setPlayers(pool(parsePublicMatchView(await res.json()).players, team));
+        if (!cancelled) setFixture(parsePublicMatchView(await res.json()));
       })
       .catch(() => !cancelled && setError('The match API is not reachable. Start it with `npm run api`.'));
     return () => {
@@ -136,7 +138,8 @@ function Lobby({ mode, onModeChange, initialCode, initialName, onSeat }: {
             setLineup(undefined);
           }} />
         </SimpleGrid>
-        <FormationSelector team={team} formation={formation} squad={players} lineup={lineup}
+        <FormationSelector team={team} formation={formation} slots={slots} lineup={lineup}
+          bench={fixture ? benchOf(fixture, team).filter((p) => !lineup?.includes(p.id)).concat(lineup ? slots.filter((p) => !lineup.includes(p.id)) : []) : []}
           onFormation={(f) => {
             setFormation(f);
             setLineup(undefined);
@@ -316,7 +319,6 @@ export function FriendMatch({ mode, onModeChange }: { mode: MatchMode; onModeCha
   const youKey = you === 'BLUE' ? 'blue' : 'red';
   const otherKey = you === 'BLUE' ? 'red' : 'blue';
   const players = room.kickoff!.players;
-  const opponents = players.filter((p) => p.teamId !== you);
   const opponentName = room.names[otherKey] ?? trn(TEAM_NAME[you === 'BLUE' ? 'RED' : 'BLUE']);
   const pending = sending || room.sealed[youKey];
 
@@ -331,7 +333,7 @@ export function FriendMatch({ mode, onModeChange }: { mode: MatchMode; onModeCha
         </HStack>
         <OrdersPanel nextRound={0} squad={room.squads[youKey] ?? 'BALANCED'}
           lastOrders={{ formation: room.formations[youKey] ?? '4-3-3', tactics: DEFAULT_TACTICS, targeted: { kind: 'NONE', playerId: null } }}
-          opponents={opponents} players={players} numbers={numbers} energy={full} pending={pending} error={error}
+          view={room.kickoff!} numbers={numbers} energy={full} pending={pending} error={error}
           onLock={(orders) => void seal(orders)} you={you} opponentName={opponentName} />
       </Stack>
     );
@@ -345,7 +347,6 @@ export function FriendMatch({ mode, onModeChange }: { mode: MatchMode; onModeCha
       play={{
         orders: room.yourOrders.slice(0, Math.max(1, room.rounds.length)),
         squad: room.squads[youKey] ?? 'BALANCED',
-        opponents,
         pending,
         error,
         submit: seal,

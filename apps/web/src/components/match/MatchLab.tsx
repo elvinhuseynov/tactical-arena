@@ -13,6 +13,7 @@ import { MatchViewer } from '@/components/match/MatchViewer';
 import { SetupPanel, type MatchMode } from '@/components/match/SetupPanel';
 import { Pitch } from '@/components/pitch/Pitch';
 import { browserLocale, parsePublicMatchView, playReveal, playRound, revealMatch, simulateMatch } from '@/lib/api';
+import { benchOf } from '@/lib/roster';
 
 const DEFAULT_TACTICS: SideSetup['tactics'] = {
   buildUp: 'MIXED', defensivePosture: 'MID', attackFocus: 'BALANCED', defensiveWidth: 'BALANCED', afterRegain: 'SECURE',
@@ -142,7 +143,6 @@ export function MatchLab() {
             ? {
                 orders: match.orders,
                 squad: match.setup.blue.squad,
-                opponents: match.replay.kickoff.players.filter((p) => p.teamId === 'RED'),
                 pending,
                 error,
                 submit: nextRound,
@@ -163,6 +163,7 @@ export function MatchLab() {
         setup={mode === 'play' ? forPlay(setup) : setup}
         mode={mode}
         lineup={lineup?.players ?? []}
+        benches={{ BLUE: lineup ? benchOf(lineup, 'BLUE') : [], RED: lineup ? benchOf(lineup, 'RED') : [] }}
         pending={pending}
         error={error}
         onChange={(next) => {

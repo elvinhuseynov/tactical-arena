@@ -10,6 +10,18 @@ import java.util.List;
  */
 public record PlayRequest(MatchSetup setup, List<RoundOrders> orders) {
 
-    public record RoundOrders(String formation, TeamTactics tactics, MatchSetup.TargetedInput targeted) {
+    /**
+     * @param substitutions made at the start of this round (D-094); null or empty for none
+     * @param lineup        the eleven on the pitch in slot order after the substitutions, to move players between slots
+     *                      (D-093); null keeps everyone where he is
+     */
+    public record RoundOrders(String formation, TeamTactics tactics, MatchSetup.TargetedInput targeted,
+                              List<SubstitutionInput> substitutions, List<String> lineup) {
+        public RoundOrders(String formation, TeamTactics tactics, MatchSetup.TargetedInput targeted) {
+            this(formation, tactics, targeted, null, null);
+        }
+    }
+
+    public record SubstitutionInput(String outId, String inId) {
     }
 }

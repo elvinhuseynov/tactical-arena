@@ -1,33 +1,65 @@
-# Formations: what the engine plays and what future shapes need
+# Formations, wing-backs, lineups and substitutions
 
-## Supported today
-**4-3-3, 4-2-3-1 and 4-4-2.**
-- All three share one back four (`Formations.BACK_FOUR`: two centre-backs and two full-backs).
-- Their front six come from the existing positions: DM, CM, AM, W, ST.
-- Each slot has a position, a role, a lane and a band. Positioning, press roles, marking, set-piece shapes and offside logic all read the slot.
-- Squads are generated per slot (`Squads.createTeam`), one player built for each slot's position.
+## The nine formations (D-092)
 
-## Lineups (D-089, built 2026-10-30)
-- **What a lineup is:** the side's own eleven, in slot order, keeper first.
-- **How a move plays out:** a player put in another slot plays that slot's position and role with his own ratings, and keeps his `naturalPosition`. The positional simulation is unchanged: roles follow slots.
-- **Validation:** the lineup must be the side's eleven, each once, with the keeper in goal. The server checks this (`Squads.createTeam`), and the UI checks the same rules first.
-- **Not supported:** changes mid-match (swaps or substitutions between rounds).
+| Label | Name | Back line | In front of it |
+|---|---|---|---|
+| `4-3-3` | 4-3-3 | four | three CMs; two wingers and a striker |
+| `4-2-3-1` | 4-2-3-1 | four | two DMs; two wingers and an AM; a striker |
+| `4-4-2` | 4-4-2 | four | four CMs (the wide two are wide midfielders, D-068); two strikers |
+| `4-1-2-1-2` | 4-4-2 diamond | four | a DM (x 3200) behind two CMs (x 4300) and an AM (x 6000); two strikers; no width ahead of the full-backs |
+| `4-1-4-1` | 4-1-4-1 | four | a DM (x 3300); two CMs (x 4500) level with two wingers (x 4800); a striker |
+| `3-5-2` | 3-5-2 | three + two WBs | WBs wide in midfield; CM, DM (x 3300), CM; two strikers |
+| `3-4-3` | 3-4-3 | three + two WBs | WBs wide in midfield; two CMs; two wingers and a striker |
+| `5-3-2` | 5-3-2 | five (WBs at x 2300) | three CMs; two strikers |
+| `5-4-1` | 5-4-1 | five (WBs at x 2300) | two CMs and two wingers (x 4600); a striker |
 
-## Planned shapes and what each needs before it can be enabled
-The UI shows these as disabled. None may be added without the steps below and an owner decision.
+Coordinates are in the team's own frame: x 0 is its own goal line, 10000 the opponent's.
 
-### 4-1-4-1
-Uses only existing positions: one DM, CMs, two Ws and one ST.
-1. Slot data in `Formations.java` (positions, roles, lanes, bands) and a `FormationId` value.
-2. `FormationId.fromLabel` and contract `FormationLabel` entries.
-3. Squad generation already works per slot; check that the single-DM screen is covered by `assignDefensiveDuties` (cover role) and `assignSetPiece`.
-4. Balance: add it to the `formations` lab suite and to the D-084 gate (each pairing at 1000 pairs; plan matrix on tuning and holdout seeds).
+- **Slot data.** Each slot has a position, a lane, a band and an anchor. By default the anchor's x is the band's x.
+  - `at(x)` sets another depth inside the band, for example a holding midfielder behind his central midfielders.
+  - `drops(x)` gives a slot another anchor out of possession (`outX`). Only wing-backs use it.
+- **Zones.** Outfield slots each own a zone. The keeper shares his with a central centre-back.
+- **Slot order.**
+  - Every formation keeps the back four's order in slots 1 to 4: left wide, left centre, right centre, right wide.
+  - A third centre-back is slot 5.
+  - This way a change of shape between rounds moves as few players as possible.
+- **What reads the slot.** Positioning, press roles, marking, set pieces and offside all read the slot's position and anchors. None of them assumes a number of defenders: offside, the defensive line and pressing work with three, four or five.
 
-### 3-5-2 and 5-3-2
-These need more than slot data:
-1. **A back three or five.** `BACK_FOUR` is shared by every formation today. The defensive line, `trackAlongLine`, offside line and press roles all assume four defenders.
-2. **Wing-backs.** There is no WB position. Either add one (base ratings, heading, stamina) or give FB a wing-back role that pushes high in possession and drops into the line out of it, with documented coefficients.
-3. **Set pieces:** `assignSetPiece` sends full-backs back and centre-backs up. Three or five centre-backs need a rule.
-4. **Squads:** base attributes for the new position or role, and squad-modifier checks so the squads suite stays level.
-5. **Contracts and UI:** `FormationLabel`, the formation selector, and the shape preview (D-090), which works automatically once slots exist.
-6. **Balance:** `formations` suite, D-084 gate, realism ranges. A shape that is never worse than the others can't be signed off.
+## Wing-backs
+**WB** is a position of its own.
+- **Defending.** He counts as a defender for:
+  - the man-marking leash;
+  - attack-a-defender targets;
+  - SECURE's rest-defence cap;
+  - recovery urgency (`roleDefender`).
+- **On the counter.** He pushes on like a full-back.
+- **Never.** He does not slide along the line (only centre-backs do), and he gets no attack-focus shift.
+- **Shape.**
+  - In a back three he stands in midfield with the ball and drops to x 1900 without it, which makes a line of five.
+  - In a back five he starts at x 2300 and holds the line without the ball.
+- **Set pieces.** At attacking corners and crossed free kicks the two wing-backs stay back, as full-backs do.
+- **Ratings.** His base ratings sit between a full-back's and a winger's: pace 82, passing 70, control 72, finishing 48, defending 66, stamina 84, heading 56.
+
+## Lineups and moves (D-089, D-093)
+- **Before kick-off.** A lineup is any 11 of the side's 18 (the eleven and the bench), in slot order, keeper first.
+- **Between rounds.** Orders may carry a `lineup` to move players between slots. It applies once.
+- **Position follows the slot.** A player plays the position and role of the slot he stands in, with his own ratings, energy and natural position. This also holds after a change of formation.
+- **Targeted orders.** An order follows the substitute who replaces its target. An attack-a-defender order lapses if its target no longer plays in defence.
+
+## Substitutions (D-094)
+- **Bench.** Each side has 7 on the bench: GK, CB, FB, WB, CM, W, ST.
+  - They are rated like starters in those positions, with the squad's modifiers.
+  - Ids run from `-12` to `-18`.
+  - The bench is public.
+- **Limits.** From round 2: at most 5 per match, at no more than 3 round breaks. Half-time does not count as one (`EngineBalanceConfig.Substitutions`).
+- **Rules.** Keeper for keeper only. A player taken off does not return.
+- **What happens.** The substitute takes the slot and its position, with a full tank. If the player he replaces had the ball or a restart, it passes to him.
+- **What the opponent sees.** Planned substitutions are hidden orders. Each one is announced as a public `SUBSTITUTION` event at the start of its round.
+- **Bots.** They do not substitute yet.
+
+## Balance
+- **Status.** Nothing is tuned for the new shapes; they are measured.
+- **Results.** The formations suite (`npm run lab -- formations --pairs 1000`, PASSIVE vs PASSIVE, BALANCED squads) is in `reports/week4/balance-0.7.3/formations/summary.md`.
+- **Analysis.** It is in `reports/week4/FORMATIONS_0.7.3.md`.
+- **Gate.** The D-084 gate still uses 4-3-3 only, so no new shape is signed off.

@@ -234,7 +234,7 @@ class RoundSimulatorTest {
         EngineBalanceConfig other = new EngineBalanceConfig("balance-other", base.movement(), base.pressing(),
                 base.choice(), base.passing(), base.carrying(), base.shooting(), base.stamina(), base.offside(),
                 base.timing(), base.keeperProxies(), base.outlets(), base.setPieces(), base.restarts(), base.crossing(),
-                base.transitions(), base.recovery(), base.exposure(), base.regainOrders());
+                base.transitions(), base.recovery(), base.exposure(), base.regainOrders(), base.substitutions());
         assertThrows(IllegalStateException.class, () -> RoundSimulator.simulateRound(start, Map.of(), other));
         assertNotEquals(base.hash(), other.hash());
     }

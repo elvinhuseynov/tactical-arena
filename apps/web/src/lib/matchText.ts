@@ -1,7 +1,7 @@
 import { english, type Translator } from '@/i18n/core';
 import type {
   AfterRegain, Archetype, AttackFocus, BroadcastPhase, BuildUp, Controller, DefensivePosture, DefensiveWidth, EventType,
-  FormationLabel, MatchEvent, PublicPlayer, RoundSummary, TargetedKind, TeamId,
+  MatchEvent, PublicPlayer, RoundSummary, TargetedKind, TeamId,
 } from '@tactical-arena/contracts';
 import type { Cue, Sample } from '@/lib/replay';
 
@@ -13,7 +13,7 @@ export const SQUADS: { value: Archetype; label: string }[] = [
   { value: 'COUNTER', label: 'Counter-attack' },
 ];
 
-export const FORMATIONS: FormationLabel[] = ['4-3-3', '4-4-2', '4-2-3-1'];
+export { FORMATIONS } from '@/lib/formations';
 
 export const CONTROLLERS: { value: Controller; label: string; hint: string }[] = [
   { value: 'MANUAL', label: 'You', hint: 'Plays your plan below for all ten rounds.' },
@@ -42,7 +42,7 @@ export const TARGETED: Record<TargetedKind, string> = {
 
 export const EVENT_LABEL: Record<EventType, string> = {
   MOVE: 'Movement', PASS: 'Pass', DRIBBLE: 'Dribble', SHOT: 'Shot', SAVE: 'Save', GOAL: 'Goal',
-  TURNOVER: 'Ball won', INTERCEPTION: 'Interception', RESTART: 'Restart', FATIGUE: 'Fatigue',
+  TURNOVER: 'Ball won', INTERCEPTION: 'Interception', RESTART: 'Restart', FATIGUE: 'Fatigue', SUBSTITUTION: 'Substitution',
 };
 
 export type PlayerLookup = Map<string, Pick<PublicPlayer, 'name' | 'teamId'> & { number: number }>;
@@ -99,6 +99,8 @@ function createLocalized(trn: Translator) {
         return trn("{0} intercepts", [who(e.actorId)]);
       case 'RESTART':
         return trn("{0} to {1}", [RESTART[String(ev.restart)] ?? trn("Restart"), e.teamId ? trn(TEAM_NAME[e.teamId]) : '—']);
+      case 'SUBSTITUTION':
+        return trn("Substitution for {0}: {1} comes on for {2}", [e.teamId ? trn(TEAM_NAME[e.teamId]) : '', who(e.actorId), who(String(ev.outId ?? ''))]);
       case 'FATIGUE':
         return typeof ev.energy === 'number'
           ? trn("{0} is tiring ({1}% energy)", [who(e.actorId), Math.round(ev.energy / 100)])

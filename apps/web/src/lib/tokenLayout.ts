@@ -12,7 +12,7 @@ export const MAX_NUDGE = 40;
  * token (the ball carrier) never moves. The result depends continuously on the input positions, so animated
  * tokens do not jitter; exactly coincident tokens part along a fixed direction from their order.
  */
-export function separate(tokens: Token[], pinnedId: string | null, iterations = 12): Map<string, { cx: number; cy: number }> {
+export function separate(tokens: Token[], pinnedId: string | null, iterations = 12, gap = MIN_GAP, maxNudge = MAX_NUDGE): Map<string, { cx: number; cy: number }> {
   const pos = tokens.map((t) => ({ cx: t.cx, cy: t.cy }));
   const pinned = tokens.map((t) => t.id === pinnedId);
   for (let it = 0; it < iterations; it++) {
@@ -22,14 +22,14 @@ export function separate(tokens: Token[], pinnedId: string | null, iterations = 
         let dx = pos[j].cx - pos[i].cx;
         let dy = pos[j].cy - pos[i].cy;
         let d = Math.hypot(dx, dy);
-        if (d >= MIN_GAP) continue;
+        if (d >= gap) continue;
         if (d < 1e-6) {
           const angle = ((i * 7 + j * 13) % 12) * (Math.PI / 6);
           dx = Math.cos(angle);
           dy = Math.sin(angle);
           d = 1;
         }
-        const overlap = MIN_GAP - d;
+        const overlap = gap - d;
         const share = pinned[i] ? [0, 1] : pinned[j] ? [1, 0] : [0.5, 0.5];
         pos[i].cx -= (dx / d) * overlap * share[0];
         pos[i].cy -= (dy / d) * overlap * share[0];
@@ -42,9 +42,9 @@ export function separate(tokens: Token[], pinnedId: string | null, iterations = 
       const ox = pos[i].cx - tokens[i].cx;
       const oy = pos[i].cy - tokens[i].cy;
       const off = Math.hypot(ox, oy);
-      if (off > MAX_NUDGE) {
-        pos[i].cx = tokens[i].cx + (ox / off) * MAX_NUDGE;
-        pos[i].cy = tokens[i].cy + (oy / off) * MAX_NUDGE;
+      if (off > maxNudge) {
+        pos[i].cx = tokens[i].cx + (ox / off) * maxNudge;
+        pos[i].cy = tokens[i].cy + (oy / off) * maxNudge;
       }
     }
     if (!moved) break;
