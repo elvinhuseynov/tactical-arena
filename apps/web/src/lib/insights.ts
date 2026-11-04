@@ -38,7 +38,7 @@ export type Adjustment = {
   opponentChanged: boolean;
 };
 
-type Orders = Pick<RoundPlan, 'formation' | 'tactics' | 'targeted'>;
+type Orders = Pick<RoundPlan, 'formation' | 'tactics' | 'targeted' | 'substitutions'>;
 const localizedCache = new WeakMap<Translator, ReturnType<typeof createLocalized>>();
 function localized(trn: Translator) {
   let value = localizedCache.get(trn);
@@ -180,12 +180,17 @@ function createLocalized(trn: Translator) {
     },
   ];
 
+  /** What changed in {@code next}: each control that differs, then each substitution made with it (D-094). */
   function orderChanges(prev: Orders, next: Orders, players: PlayerLookup): OrderChange[] {
-    return CONTROLS.flatMap((c) => {
-      const from = c.value(prev, players);
-      const to = c.value(next, players);
-      return from === to ? [] : [{ control: c.label, from, to }];
-    });
+    const name = (id: string) => players.get(id)?.name ?? id;
+    return [
+      ...CONTROLS.flatMap((c) => {
+        const from = c.value(prev, players);
+        const to = c.value(next, players);
+        return from === to ? [] : [{ control: c.label, from, to }];
+      }),
+      ...(next.substitutions ?? []).map((s) => ({ control: trn("Substitution"), from: name(s.outId), to: name(s.inId) })),
+    ];
   }
 
   function window(summaries: RoundSummary[], team: TeamId, from: number, to: number): Window {

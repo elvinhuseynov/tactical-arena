@@ -129,4 +129,31 @@ class MatchControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("BLUE lineup must name all 11 players"));
     }
+
+    @Test
+    void theCounterBotSubstitutesAndEachSubstitutionIsSeenWhenItIsMade() throws Exception {
+        tools.jackson.databind.ObjectMapper json = new tools.jackson.databind.ObjectMapper();
+        tools.jackson.databind.JsonNode replay = json.readTree(mvc.perform(post("/api/matches").contentType(MediaType.APPLICATION_JSON)
+                .content(SETUP)).andReturn().getResponse().getContentAsString());
+        tools.jackson.databind.JsonNode reveal = json.readTree(mvc.perform(post("/api/matches/reveal").contentType(MediaType.APPLICATION_JSON)
+                .content(SETUP)).andReturn().getResponse().getContentAsString());
+        int announced = 0;
+        int planned = 0;
+        for (int r = 0; r < 10; r++) {
+            int inRound = 0;
+            for (tools.jackson.databind.JsonNode e : replay.get("rounds").get(r).get("events")) {
+                if (e.get("type").asText().equals("SUBSTITUTION")) {
+                    assertThat(e.get("teamId").asText()).isEqualTo("RED");
+                    inRound++;
+                }
+            }
+            int sealed = reveal.get("plans").get("red").get(r).get("substitutions").size();
+            assertThat(inRound).as("round %d", r + 1).isEqualTo(sealed);
+            announced += inRound;
+            planned += sealed;
+        }
+        assertThat(replay.get("rounds").get(0).get("events").toString()).doesNotContain("SUBSTITUTION");
+        assertThat(announced).isEqualTo(planned).isPositive().isLessThanOrEqualTo(5);
+        assertThat(replay.get("rounds").get(9).get("after").get("benches").get("red").get("used").asInt()).isEqualTo(planned);
+    }
 }

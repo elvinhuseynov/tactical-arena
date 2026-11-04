@@ -4,7 +4,7 @@ import type { UserMessage } from '@/i18n/core';
 
 import { useT } from '@/i18n/provider';
 import { Box, Button, HStack, SimpleGrid, Stack, Text, chakra } from '@chakra-ui/react';
-import type { Archetype, PublicMatchView, PublicPlayer, RoundOrders, Substitution, TeamId } from '@tactical-arena/contracts';
+import type { Archetype, FormationLabel, PublicMatchView, PublicPlayer, RoundOrders, Substitution, TeamId } from '@tactical-arena/contracts';
 import { useState } from 'react';
 import { FormationSelector } from '@/components/match/FormationSelector';
 import { TiringBadge } from '@/components/match/PlayersPanel';
@@ -12,10 +12,10 @@ import { PlanFields, planComplete, type Plan } from '@/components/match/SetupPan
 import type { PlayerEnergy } from '@/lib/fatigue';
 import { orderChanges } from '@/lib/insights';
 import { TEAM_NAME, type PlayerLookup } from '@/lib/matchText';
-import { substitutionBlock, SUBSTITUTIONS } from '@/lib/formations';
-import { pool } from '@/lib/lineup';
+import { FORMATION_NAME, substitutionBlock, SUBSTITUTIONS } from '@/lib/formations';
+import { pool, remapToFormation, roleChanges } from '@/lib/lineup';
 import { benchOf } from '@/lib/roster';
-import { useFormationSlots } from '@/lib/useFormationSlots';
+import { loadFormationSlots, useFormationSlots } from '@/lib/useFormationSlots';
 
 /** Disabled while the round is being played, so sealed orders cannot be edited. */
 const Fieldset = chakra('fieldset');
@@ -102,6 +102,22 @@ export function OrdersPanel({ nextRound, lastOrders, squad, view, numbers, energ
   const [lineup, setLineup] = useState<string[]>(() => mine.map((p) => p.id));
   const formation = plan.formation ?? lastOrders.formation;
   const slots = useFormationSlots(squad, formation, you);
+  /** The last change of formation: how many players it re-arranged, and the lineup by slot number to go back to. */
+  const [rearranged, setRearranged] = useState<{ formation: FormationLabel; changed: number; bySlotNumber: string[] } | null>(null);
+  const changeFormation = (next: FormationLabel) => {
+    const from = formation;
+    const before = lineup;
+    setPlan((p) => ({ ...p, formation: next }));
+    setRearranged(null);
+    if (next === from) return;
+    Promise.all([loadFormationSlots(squad, from, you), loadFormationSlots(squad, next, you)])
+      .then(([oldSlots, newSlots]) => {
+        const remapped = remapToFormation(before, oldSlots, newSlots);
+        setLineup(remapped);
+        setRearranged({ formation: next, changed: roleChanges(before, oldSlots, remapped, newSlots), bySlotNumber: before });
+      })
+      .catch(() => undefined);
+  };
   const lookup: PlayerLookup = new Map([...players, ...bench].map((p) => [p.id, { name: p.name, teamId: p.teamId, number: numbers.get(p.id) ?? 0 }]));
   /** Where everyone would stand with the substitutions but no moves: each substitute in the slot of the man he replaces. */
   const baseline = mine.map((p) => subs.find((s) => s.outId === p.id)?.inId ?? p.id);
@@ -111,7 +127,8 @@ export function OrdersPanel({ nextRound, lastOrders, squad, view, numbers, energ
     ...(subs.length ? { substitutions: subs } : {}),
     ...(moved ? { lineup } : {}),
   };
-  const changes = orderChanges(lastOrders, next, lookup, trn);
+  // Substitutions are listed on their own, with Undo.
+  const changes = orderChanges(lastOrders, { ...next, substitutions: undefined }, lookup, trn);
   const block = nextRound === 0 ? substitutionBlock(0, 0, 0)
     : benchState.used + subs.length >= SUBSTITUTIONS.max ? substitutionBlock(nextRound, SUBSTITUTIONS.max, 0)
       : subs.length === 0 ? substitutionBlock(nextRound, benchState.used, benchState.windows) : null;
@@ -160,7 +177,18 @@ export function OrdersPanel({ nextRound, lastOrders, squad, view, numbers, energ
             <FormationSelector team={you} formation={formation} slots={slots} lineup={lineup} players={[...mine, ...bench]}
               bench={bench.filter((p) => !subs.some((s) => s.inId === p.id))} energy={energyPercent} inMatch
               substituteBlock={block} onLineup={(l) => l && setLineup(l)} onSubstitute={substitute}
-              onFormation={(f) => setPlan({ ...plan, formation: f })} />
+              onFormation={changeFormation} />
+            {rearranged && rearranged.formation === formation && (
+              <HStack gap="2" p="2" rounded="lg" bg="accent/10" justify="space-between" wrap="wrap" role="status">
+                <Text textStyle="caption">
+                  {trn("Players re-arranged for {0} so they keep their jobs where they can: {1} changed role.", [trn(FORMATION_NAME[formation] ?? formation), rearranged.changed])}
+                </Text>
+                <Button size="xs" variant="ghost" rounded="full" disabled={pending} onClick={() => {
+                  setLineup(rearranged.bySlotNumber);
+                  setRearranged(null);
+                }}>{trn("Keep slot numbers")}</Button>
+              </HStack>
+            )}
           </Stack>
           <PlanFields plan={{ tactics: plan.tactics, targeted: plan.targeted }} opponents={opponents} atKickoff={nextRound === 0}
             onChange={(p) => setPlan({ ...plan, tactics: p.tactics, targeted: p.targeted })} preview={{ squad, formation }} />

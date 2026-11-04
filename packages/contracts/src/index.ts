@@ -222,6 +222,8 @@ export type RoundPlan = {
   targeted: TargetedInput;
   /** Made at the start of the round (D-094). */
   substitutions?: Substitution[];
+  /** The eleven in slot order when the side moved players between slots that round (D-093). */
+  lineup?: string[] | null;
 };
 export type TacticalReveal = { finalScore: PerTeam<number>; plans: PerTeam<RoundPlan[]> };
 

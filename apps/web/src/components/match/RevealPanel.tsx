@@ -21,6 +21,11 @@ const COLUMNS: { label: string; value: (p: RoundPlan, players: PlayerLookup, t: 
       return `${t(TARGETED[p.targeted.kind])}${target ? `: ${target.name}` : ''}`;
     },
   },
+  {
+    label: 'Substitutions',
+    value: (p, players) => (p.substitutions ?? [])
+      .map((s) => `${players.get(s.outId)?.name ?? s.outId} → ${players.get(s.inId)?.name ?? s.inId}`).join(', ') || '—',
+  },
 ];
 
 function PlanTable({ team, plans, players }: { team: TeamId; plans: RoundPlan[]; players: PlayerLookup }) {

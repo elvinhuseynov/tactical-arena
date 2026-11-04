@@ -106,6 +106,31 @@ describe('sealed orders between rounds', () => {
     expect(onLock).toHaveBeenCalledWith({ ...last, targeted: { kind: 'MARK_PLAYER', playerId: 'RED-10' } });
   });
 
+  it('re-arranges players for a new formation, sends that lineup, and can keep slot numbers instead', async () => {
+    // The demo fixture answers 4-2-3-1 with its own positions for slots 5 to 10; everything else as 4-3-3.
+    const as4231 = () => {
+      const v = sampleView();
+      const pos = ['DM', 'DM', 'W', 'AM', 'W', 'ST'] as const;
+      v.players = v.players.map((p) => (p.teamId === 'BLUE' && p.slot >= 5 ? { ...p, position: pos[p.slot - 5] } : p));
+      return v;
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(
+      String(url).includes('/fixtures/demo') ? (String(url).includes('4-2-3-1') ? as4231() : sampleView()) : previewWith(4000)))));
+    const onLock = vi.fn();
+    wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={sampleView()}
+      numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} />);
+    fireEvent.click(screen.getByRole('button', { name: '4-2-3-1' }));
+    await waitFor(() => expect(screen.getByText(/Players re-arranged for 4-2-3-1/)).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Seal orders and play' }));
+    const sent = onLock.mock.calls[0][0] as RoundOrders;
+    expect(sent.formation).toBe('4-2-3-1');
+    expect(sent.lineup).toHaveLength(11);
+    expect(sent.lineup![0]).toBe('BLUE-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Keep slot numbers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Seal orders and play' }));
+    expect(onLock.mock.calls[1][0]).toEqual({ ...last, formation: '4-2-3-1' });
+  });
+
   it('allows no substitution before kick-off or once the windows are used', () => {
     expect(substitutionBlock(0, 0, 0)).toBe('Substitutions start after kick-off.');
     expect(substitutionBlock(6, 3, 3)).toBe('All three substitution windows are used; half-time is still free.');

@@ -688,5 +688,18 @@
   "The lineup must name the eleven on the pitch, each once, with the keeper in goal": "Kadro sahadaki on bir oyuncuyu birer kez içermeli ve kaleci kalede kalmalı",
   "Invalid substitution": "Geçersiz oyuncu değişikliği",
   "A substitute came on in place of a teammate.": "Bir yedek, takım arkadaşının yerine oyuna girdi.",
-  "Their line-up at kick-off. Tap a player to aim your targeted order at him.": "Başlama vuruşundaki dizilişleri. Hedefli talimatınızı ona yöneltmek için bir oyuncuya dokunun."
+  "Their line-up at kick-off. Tap a player to aim your targeted order at him.": "Başlama vuruşundaki dizilişleri. Hedefli talimatınızı ona yöneltmek için bir oyuncuya dokunun.",
+  "On {0}′": "{0}′ oyuna girdi",
+  "Off {0}′": "{0}′ oyundan çıktı",
+  "Min": "Dk",
+  "Playtest report": "Test maçı raporu",
+  "Note what felt unfair, confusing or too strong, then copy the report and paste it into the chat. It holds everything needed to replay this match exactly.": "Haksız, kafa karıştırıcı ya da fazla güçlü gelen şeyleri not edin, sonra raporu kopyalayıp sohbete yapıştırın. Bu maçı birebir tekrar oynatmak için gereken her şey içinde.",
+  "Your notes": "Notlarınız",
+  "For example: the diamond felt unbeatable; I could not tell which player to mark.": "Örneğin: elmas yenilmez gibiydi; hangi oyuncuyu tutacağımı anlayamadım.",
+  "Copy match report": "Maç raporunu kopyala",
+  "Copied.": "Kopyalandı.",
+  "Copying is blocked here; select the text below and copy it.": "Burada kopyalama engelli; aşağıdaki metni seçip kopyalayın.",
+  "Match report": "Maç raporu",
+  "Players re-arranged for {0} so they keep their jobs where they can: {1} changed role.": "Oyuncular {0} için mümkün olduğunca görevlerini koruyacak şekilde yerleştirildi: {1} oyuncunun rolü değişti.",
+  "Keep slot numbers": "Mevki numaralarını koru"
 }

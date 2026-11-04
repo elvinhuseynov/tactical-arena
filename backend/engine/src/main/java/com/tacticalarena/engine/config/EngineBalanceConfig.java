@@ -30,7 +30,15 @@ public record EngineBalanceConfig(
         Recovery recovery,
         Exposure exposure,
         RegainOrders regainOrders,
-        Substitutions substitutions) {
+        Substitutions substitutions,
+        Shape shape) {
+
+    /**
+     * Formation shape (D-092). {@code wingBackDrop}: how far a wing-back moves from his anchor with the ball toward his
+     * anchor without it (1 = all the way, so a back three becomes a back five; 0 = he keeps his in-possession depth).
+     */
+    public record Shape(double wingBackDrop) {
+    }
 
     /**
      * Substitution rules (D-094): at most {@code max} per side and match, made at no more than {@code windows} round
@@ -308,7 +316,7 @@ public record EngineBalanceConfig(
 
     public static EngineBalanceConfig defaults() {
         return new EngineBalanceConfig(
-                "balance-0.7.3-unvalidated",
+                "balance-0.7.4-unvalidated",
                 new Movement(-900, 900, 0.35, 0.25, 0.65, 0.8, 0.95, 1100, 0.75, -900, -400, -120, 4.0, 3.5, 0.55, 0.7, 0.3, 900, 0.5, 600, 800, 0.4, 0.5, 0.34, 0.8, 0.95, 2.0, 2400, 3000, 4500, 4600, 8800, 0.0, 0.4, 1.0, 2050, 500, 2.0, 9200, 1200, 7900, 3.5, 0, 1.0, 2.0),
                 new Pressing(1, 0, 2, 1, 2, 2, 8.0, 2800, 3, 15.0, 10.0, 0.6, 12.0, 1.5, 1.5, 2.1, 25.0, 3.0, 5.0, 0.4, 3.0, 5.0),
                 new Choice(0.55, 0.5, 1.4, 2.0, 0.8, 10, 16, 28, 0.4, 12, 0.43, 0.2, -1.2, 8.0, 0.35, -1.0, 3.0, 3500),
@@ -327,7 +335,8 @@ public record EngineBalanceConfig(
                 new Recovery(10, 0.25, 8, 5, 0.25, 1.0, 0.9, 0.7, 0.3),
                 new Exposure(8, 0.6, 0.6, 7000),
                 new RegainOrders(1, 8, 4, 0.4, 0.05),
-                new Substitutions(5, 3));
+                new Substitutions(5, 3),
+                new Shape(1.0));
     }
 
     /** SHA-256 over the canonical record rendering; attached to every round audit (spec §1.8). */

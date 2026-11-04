@@ -20,17 +20,20 @@ import com.tacticalarena.engine.policy.Policies;
 import com.tacticalarena.engine.policy.Policy;
 import com.tacticalarena.engine.policy.ScriptedPolicy;
 import com.tacticalarena.engine.policy.StaticPolicy;
+import com.tacticalarena.engine.policy.SubstitutingPolicy;
 import com.tacticalarena.engine.tactics.OrderValidator;
 import com.tacticalarena.engine.validation.PublicProjection;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /** Plays a whole match to full time from an untrusted setup. Stateless: the same setup always gives the same match. */
 @Service
 public class MatchService {
     public static final String MANUAL = "MANUAL";
+    private static final Set<String> SUBSTITUTING = Set.of("COUNTER", "REACTIVE");
 
     private final EngineBalanceConfig config = EngineBalanceConfig.defaults();
 
@@ -211,6 +214,8 @@ public class MatchService {
         if (!Policies.NAMES.contains(controller)) {
             throw new IllegalArgumentException("Unknown controller " + controller + "; expected MANUAL or one of " + Policies.NAMES);
         }
-        return Policies.create(controller, side.policySeed() == null ? 0 : side.policySeed());
+        Policy bot = Policies.create(controller, side.policySeed() == null ? 0 : side.policySeed());
+        // The bots that try to play well also substitute when people watch or play them (D-095); lab runs keep plain bots.
+        return SUBSTITUTING.contains(controller) ? new SubstitutingPolicy(bot) : bot;
     }
 }

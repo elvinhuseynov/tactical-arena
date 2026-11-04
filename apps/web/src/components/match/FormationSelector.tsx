@@ -313,9 +313,12 @@ export function FormationSelector({ team, formation, slots, lineup, bench = [], 
               <Text textStyle="caption" fontWeight="600">{trn("Out of position")}</Text>
               {outOfPosition.map((p) => {
                 const slot = fielded.indexOf(p);
-                const worst = suitability(p, slots[slot], p.position, trn).reduce((a, b) => (b.delta < a.delta ? b : a));
+                const ratings = suitability(p, slots[slot], p.position, trn);
+                const worst = ratings.length ? ratings.reduce((a, b) => (b.delta < a.delta ? b : a)) : null;
                 return (
-                  <Text key={p.id} textStyle="caption">{trn('{0} plays {1} (natural {2}); weakest for the slot: {3} {4} vs {5} for {6}.', [label(p), trn(p.position), trn(p.naturalPosition), worst.full, worst.value, worst.natural, label(slots[slot])])}</Text>
+                  <Text key={p.id} textStyle="caption">{worst
+                    ? trn('{0} plays {1} (natural {2}); weakest for the slot: {3} {4} vs {5} for {6}.', [label(p), trn(p.position), trn(p.naturalPosition), worst.full, worst.value, worst.natural, label(slots[slot])])
+                    : trn("Out of position: a natural {0} playing {1}.", [trn(p.naturalPosition), trn(p.position)])}</Text>
                 );
               })}
               {!inMatch && (

@@ -252,3 +252,23 @@ export function blockHeightByRound(replay: MatchReplay, teamOf: (id: string) => 
     };
   });
 }
+
+/** When a player was on the pitch, in match seconds; {@code on} 0 for a starter, {@code off} 5400 if he finished. */
+export type Spell = { on: number; off: number; minutes: number };
+
+/**
+ * Who played and for how long (D-094): starters from kick-off, each substitute from his SUBSTITUTION event, everyone
+ * until he came off or full time. Players who never came on are absent.
+ */
+export function minutesPlayed(replay: MatchReplay): Map<string, Spell> {
+  const end = replay.rounds.at(-1)?.summary.toSecond ?? 0;
+  const spells = new Map<string, { on: number; off: number }>();
+  for (const p of replay.kickoff.players) spells.set(p.id, { on: 0, off: end });
+  for (const e of replay.rounds.flatMap((r) => r.events)) {
+    if (e.type !== 'SUBSTITUTION' || !e.actorId) continue;
+    const out = spells.get(String(e.evidence.outId ?? ''));
+    if (out) out.off = e.second;
+    spells.set(e.actorId, { on: e.second, off: end });
+  }
+  return new Map([...spells].map(([id, s]) => [id, { ...s, minutes: Math.round((s.off - s.on) / 60) }]));
+}

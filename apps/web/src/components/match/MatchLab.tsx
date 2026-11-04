@@ -138,6 +138,9 @@ export function MatchLab() {
         key={`${match.mode}:${JSON.stringify(match.setup)}`}
         replay={match.replay}
         reveal={reveal}
+        reportMode={match.mode === 'play'
+          ? `Play vs a bot: you are BLUE (MANUAL), RED is ${match.setup.red.controller}`
+          : `Watch a match: BLUE ${match.setup.blue.controller}, RED ${match.setup.red.controller}`}
         play={
           match.mode === 'play'
             ? {

@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { EnergyMeter } from '@/components/match/PlayersPanel';
 import { RevealPanel } from '@/components/match/RevealPanel';
 import { StatsTable } from '@/components/match/StatsTable';
-import { blockHeightByRound, playerMatchStats, side, teamStats } from '@/lib/analysis';
+import { blockHeightByRound, minutesPlayed, playerMatchStats, side, teamStats } from '@/lib/analysis';
 import type { FatigueNote, PlayerEnergy } from '@/lib/fatigue';
 import { adjustmentReading, adjustments, matchInsights, minutesBySetting, type Insight } from '@/lib/insights';
 import { describeEvent, eventExplanations, TEAM_NAME, type PlayerLookup } from '@/lib/matchText';
@@ -94,7 +94,10 @@ function PlayerTable({ team, players, numbers, energy, replay }: {
 }) {
   const trn = useT();
   const stats = useMemo(() => playerMatchStats(replay.rounds.flatMap((r) => r.events)), [replay]);
-  const list = players.filter((p) => p.teamId === team).sort((a, b) => (numbers.get(a.id) ?? 0) - (numbers.get(b.id) ?? 0));
+  const spells = useMemo(() => minutesPlayed(replay), [replay]);
+  // Everyone who played: the starters and the substitutes who came on; unused substitutes are left out.
+  const list = players.filter((p) => p.teamId === team && spells.has(p.id)).sort((a, b) => (numbers.get(a.id) ?? 0) - (numbers.get(b.id) ?? 0));
+  const end = replay.rounds.at(-1)?.summary.toSecond ?? 0;
   return (
     <Stack gap="2">
       <HStack gap="2">
@@ -105,7 +108,7 @@ function PlayerTable({ team, players, numbers, energy, replay }: {
         <Table.Root size="sm" textStyle="caption">
           <Table.Header>
             <Table.Row bg="transparent">
-              {['#', 'Player', 'Energy', 'Passes', 'Acc.', 'Shots', 'Goals', 'Won', 'Lost', 'Fouls'].map((h) => (
+              {['#', 'Player', 'Min', 'Energy', 'Passes', 'Acc.', 'Shots', 'Goals', 'Won', 'Lost', 'Fouls'].map((h) => (
                 <Table.ColumnHeader key={h} color="ink.secondary" whiteSpace="nowrap" textAlign={h === 'Player' || h === 'Energy' ? 'start' : 'end'}>
                   {trn(h)}
                 </Table.ColumnHeader>
@@ -115,6 +118,7 @@ function PlayerTable({ team, players, numbers, energy, replay }: {
           <Table.Body>
             {list.map((p) => {
               const l = stats.get(p.id);
+              const spell = spells.get(p.id);
               const n = numbers.get(p.id) ?? 0;
               const num = (v: number | undefined) => (
                 <Table.Cell textAlign="end" fontVariantNumeric="tabular-nums">
@@ -133,7 +137,14 @@ function PlayerTable({ team, players, numbers, energy, replay }: {
                     <Text fontSize="11px" fontFamily="mono" color="ink.secondary" whiteSpace="nowrap">
                       {trn(keyRatings(p, trn).map((r) => `${r.short} ${r.value}`).join('  '))}
                     </Text>
+                    {spell && (spell.on > 0 || spell.off < end) && (
+                      <Text fontSize="11px" color="ink.secondary" whiteSpace="nowrap">
+                        {[spell.on > 0 ? trn("On {0}′", [Math.floor(spell.on / 60)]) : '', spell.off < end ? trn("Off {0}′", [Math.floor(spell.off / 60)]) : '']
+                          .filter(Boolean).join(' · ')}
+                      </Text>
+                    )}
                   </Table.Cell>
+                  {num(spell?.minutes)}
                   <Table.Cell minW="28">
                     <EnergyMeter energy={energy(p.id)} label={`#${n} ${p.name}`} />
                   </Table.Cell>

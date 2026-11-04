@@ -46,6 +46,12 @@ Coordinates are in the team's own frame: x 0 is its own goal line, 10000 the opp
 - **Between rounds.** Orders may carry a `lineup` to move players between slots. It applies once.
 - **Position follows the slot.** A player plays the position and role of the slot he stands in, with his own ratings, energy and natural position. This also holds after a change of formation.
 - **Targeted orders.** An order follows the substitute who replaces its target. An attack-a-defender order lapses if its target no longer plays in defence.
+- **Changing formation between rounds** (web). The orders panel re-arranges the eleven so they keep their jobs where they can, and sends the result as the round's `lineup`. The engine itself keeps players in their slot numbers, so the re-arranging happens before the orders are sent.
+  - The re-arranging (`remapToFormation`, `apps/web/src/lib/lineup.ts`) picks the placement with the fewest changes of job:
+    - same position first;
+    - then a neighbouring one: full-back ↔ wing-back, central ↔ holding midfielder, wide midfielder ↔ winger;
+    - left kept left.
+  - "Keep slot numbers" undoes it.
 
 ## Substitutions (D-094)
 - **Bench.** Each side has 7 on the bench: GK, CB, FB, WB, CM, W, ST.
@@ -56,10 +62,13 @@ Coordinates are in the team's own frame: x 0 is its own goal line, 10000 the opp
 - **Rules.** Keeper for keeper only. A player taken off does not return.
 - **What happens.** The substitute takes the slot and its position, with a full tank. If the player he replaces had the ball or a restart, it passes to him.
 - **What the opponent sees.** Planned substitutions are hidden orders. Each one is announced as a public `SUBSTITUTION` event at the start of its round.
-- **Bots.** They do not substitute yet.
+- **Bots** (D-095).
+  - COUNTER and REACTIVE substitute when you watch or play them: tired players first, like for like, within the limits.
+  - Lab bots do not, so balance numbers stay comparable.
 
 ## Balance
 - **Status.** Nothing is tuned for the new shapes; they are measured.
 - **Results.** The formations suite (`npm run lab -- formations --pairs 1000`, PASSIVE vs PASSIVE, BALANCED squads) is in `reports/week4/balance-0.7.3/formations/summary.md`.
 - **Analysis.** It is in `reports/week4/FORMATIONS_0.7.3.md`.
 - **Gate.** The D-084 gate still uses 4-3-3 only, so no new shape is signed off.
+- **Probes.** `npm run lab -- formation-probes` replays five matchups with one control switched off at a time. The results are in the same report.

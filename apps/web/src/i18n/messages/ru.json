@@ -688,5 +688,18 @@
   "The lineup must name the eleven on the pitch, each once, with the keeper in goal": "В составе должны быть одиннадцать игроков на поле, каждый один раз, с вратарём в воротах",
   "Invalid substitution": "Недопустимая замена",
   "A substitute came on in place of a teammate.": "Запасной вышел на поле вместо партнёра.",
-  "Their line-up at kick-off. Tap a player to aim your targeted order at him.": "Их расстановка на начало матча. Нажмите на игрока, чтобы направить на него адресное указание."
+  "Their line-up at kick-off. Tap a player to aim your targeted order at him.": "Их расстановка на начало матча. Нажмите на игрока, чтобы направить на него адресное указание.",
+  "On {0}′": "Вышел на {0}′",
+  "Off {0}′": "Ушёл на {0}′",
+  "Min": "Мин",
+  "Playtest report": "Отчёт о тестовом матче",
+  "Note what felt unfair, confusing or too strong, then copy the report and paste it into the chat. It holds everything needed to replay this match exactly.": "Отметьте, что показалось нечестным, непонятным или слишком сильным, затем скопируйте отчёт и вставьте его в чат. В нём есть всё, чтобы воспроизвести этот матч в точности.",
+  "Your notes": "Ваши заметки",
+  "For example: the diamond felt unbeatable; I could not tell which player to mark.": "Например: ромб казался непобедимым; я не понял, кого опекать.",
+  "Copy match report": "Скопировать отчёт о матче",
+  "Copied.": "Скопировано.",
+  "Copying is blocked here; select the text below and copy it.": "Здесь копирование заблокировано; выделите текст ниже и скопируйте его.",
+  "Match report": "Отчёт о матче",
+  "Players re-arranged for {0} so they keep their jobs where they can: {1} changed role.": "Игроки расставлены под {0} так, чтобы по возможности сохранить свои роли: роль сменили {1}.",
+  "Keep slot numbers": "Оставить номера позиций"
 }

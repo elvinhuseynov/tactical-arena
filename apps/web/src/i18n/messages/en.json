@@ -688,5 +688,18 @@
   "The lineup must name the eleven on the pitch, each once, with the keeper in goal": "The lineup must name the eleven on the pitch, each once, with the keeper in goal",
   "Invalid substitution": "Invalid substitution",
   "A substitute came on in place of a teammate.": "A substitute came on in place of a teammate.",
-  "Their line-up at kick-off. Tap a player to aim your targeted order at him.": "Their line-up at kick-off. Tap a player to aim your targeted order at him."
+  "Their line-up at kick-off. Tap a player to aim your targeted order at him.": "Their line-up at kick-off. Tap a player to aim your targeted order at him.",
+  "On {0}′": "On {0}′",
+  "Off {0}′": "Off {0}′",
+  "Min": "Min",
+  "Playtest report": "Playtest report",
+  "Note what felt unfair, confusing or too strong, then copy the report and paste it into the chat. It holds everything needed to replay this match exactly.": "Note what felt unfair, confusing or too strong, then copy the report and paste it into the chat. It holds everything needed to replay this match exactly.",
+  "Your notes": "Your notes",
+  "For example: the diamond felt unbeatable; I could not tell which player to mark.": "For example: the diamond felt unbeatable; I could not tell which player to mark.",
+  "Copy match report": "Copy match report",
+  "Copied.": "Copied.",
+  "Copying is blocked here; select the text below and copy it.": "Copying is blocked here; select the text below and copy it.",
+  "Match report": "Match report",
+  "Players re-arranged for {0} so they keep their jobs where they can: {1} changed role.": "Players re-arranged for {0} so they keep their jobs where they can: {1} changed role.",
+  "Keep slot numbers": "Keep slot numbers"
 }

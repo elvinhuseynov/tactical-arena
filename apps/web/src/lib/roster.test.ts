@@ -2,6 +2,8 @@ import type { Broadcast, MatchReplay } from '@tactical-arena/contracts';
 import { describe, expect, it } from 'vitest';
 import { buildTimeline, sampleAt } from '@/lib/replay';
 import { fullRoster, latestView, onPitchByRound } from '@/lib/roster';
+import { minutesPlayed } from '@/lib/analysis';
+import { orderChanges } from '@/lib/insights';
 import { sampleView } from '@/test/fixtureView';
 
 type Frame = Broadcast['frames'][number];
@@ -17,9 +19,13 @@ function replayWithSubstitution(): MatchReplay {
   const after2 = sampleView();
   after2.players = after2.players.map((p) => (p.id === 'BLUE-10' ? { ...p, id: 'BLUE-18', name: 'BLUE 18' } : p));
   after2.benches.blue = { players: [], used: 1, windows: 1 };
+  const sub: MatchReplay['rounds'][number]['events'][number] = {
+    id: 'r1-e0', second: 540, sequence: 0, type: 'SUBSTITUTION', teamId: 'BLUE', actorId: 'BLUE-18', targetId: null,
+    from: null, to: null, causeEventId: null, evidence: { outId: 'BLUE-10', slot: 9, position: 'ST' }, reasonCodes: ['SUBSTITUTION'],
+  };
   const round = (i: number, id: string, frames: Frame[], after = sampleView()) => ({
     summary: { fromSecond: i * 540, toSecond: (i + 1) * 540 } as MatchReplay['rounds'][number]['summary'],
-    events: [], broadcast: { playerIds: [id], frames, flights: [], cues: [] }, after,
+    events: i === 1 ? [sub] : [], broadcast: { playerIds: [id], frames, flights: [], cues: [] }, after,
   });
   return {
     engineVersion: 'e', balanceVersion: 'b', seed: 1, kickoff,
@@ -43,5 +49,21 @@ describe('players over time', () => {
     expect([...sampleAt(timeline, 540).players.keys()]).toEqual(['BLUE-18']);
     expect(onPitchByRound(replay)[1].some((p) => p.id === 'BLUE-18')).toBe(true);
     expect(latestView(replay).benches.blue.used).toBe(1);
+  });
+
+  it('counts minutes from kick-off or coming on, to coming off or the end', () => {
+    const spells = minutesPlayed(replayWithSubstitution());
+    expect(spells.get('BLUE-10')).toEqual({ on: 0, off: 540, minutes: 9 });
+    expect(spells.get('BLUE-18')).toEqual({ on: 540, off: 1080, minutes: 9 });
+    expect(spells.get('BLUE-2')!.minutes).toBe(18);
+  });
+
+  it('lists a substitution among the changes of orders', () => {
+    const plan = { formation: '4-3-3' as const, tactics: { buildUp: 'MIXED' as const, defensivePosture: 'MID' as const,
+      attackFocus: 'BALANCED' as const, defensiveWidth: 'BALANCED' as const, afterRegain: 'SECURE' as const },
+    targeted: { kind: 'NONE' as const, playerId: null } };
+    const names = new Map([['BLUE-10', { name: 'A. Leone', teamId: 'BLUE' as const, number: 10 }], ['BLUE-18', { name: 'J. Weber', teamId: 'BLUE' as const, number: 18 }]]);
+    expect(orderChanges(plan, { ...plan, substitutions: [{ outId: 'BLUE-10', inId: 'BLUE-18' }] }, names))
+      .toEqual([{ control: 'Substitution', from: 'A. Leone', to: 'J. Weber' }]);
   });
 });

@@ -53,9 +53,7 @@ public final class PairedRunner {
         MatchState start = Squads.createFixture(new FixtureOptions(
                 aBlue ? m.squadA() : m.squadB(), aBlue ? m.squadB() : m.squadA(),
                 aBlue ? m.formationA() : m.formationB(), aBlue ? m.formationB() : m.formationA(), seed));
-        start = new MatchState(start.engineVersion(), start.balanceVersion(), 0, 0, start.score(), start.ball(), null,
-                start.players(), start.activeOrders().with(sideOfA, m.adjustA().apply(start.activeOrders().get(sideOfA), sideOfA)),
-                start.firstHalfKickoff(), start.rngState());
+        start = start.withActiveOrders(start.activeOrders().with(sideOfA, m.adjustA().apply(start.activeOrders().get(sideOfA), sideOfA)));
         long seedA = policySeed(seed, true);
         long seedB = policySeed(seed, false);
         Policy a = Policies.create(m.policyA(), seedA);

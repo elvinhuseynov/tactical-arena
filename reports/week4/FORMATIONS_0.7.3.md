@@ -72,7 +72,46 @@ npm run lab -- formations --pairs 1000 --out reports/week4/balance-0.7.3
    - Wingers are pinned to the offside line as runners, with an inside pull.
    - Crosses and cut-backs (D-082) may not reward width enough to make up for fewer central players.
 
-## Suggested next step (owner decision; nothing has been run)
+## Probes (2026-11-04, measurement only)
+- **Command:** `npm run lab -- formation-probes --pairs 1000 --out reports/week4/balance-0.7.4`.
+- **Setup:** five matchups, each replayed with one control switched off; PASSIVE vs PASSIVE, BALANCED squads; 50,000 matches in 231 s.
+- **Full table:** [balance-0.7.4/formation-probes/summary.md](balance-0.7.4/formation-probes/summary.md).
+- **The new switch:** `shape.wingBackDrop` (D-092 addendum, balance-0.7.4). At its default of 1 the match traces and formations rows are identical to balance-0.7.3.
+
+Points share of the first formation:
+
+| Matchup | base | no wing-back drop | strikers drop with the block | no local-numbers edge | wingers stay wide |
+|---|---:|---:|---:|---:|---:|
+| 3-5-2 vs 4-4-2 | 0.779 | 0.761 (−0.018) | 0.779 (0) | 0.762 (−0.018) | 0.779 (0) |
+| 3-5-2 vs 4-3-3 | 0.792 | **0.636 (−0.156)** | 0.792 (0) | 0.765 (−0.027) | 0.772 (−0.021) |
+| 4-1-2-1-2 vs 4-3-3 | 0.796 | 0.796 (0) | 0.796 (0) | 0.752 (−0.044) | 0.777 (−0.019) |
+| 4-1-2-1-2 vs 4-2-3-1 | 0.803 | 0.803 (0) | 0.803 (0) | 0.759 (−0.044) | 0.739 (−0.064) |
+| 4-1-4-1 vs 4-3-3 | 0.613 | 0.613 (0) | 0.613 (0) | 0.651 (+0.038) | 0.645 (+0.032) |
+
+95% intervals are about ±0.016.
+
+### What the probes show
+- **The wing-back drop explains part of 3-5-2's edge, but only against a front three.**
+  - Without it, 3-5-2 against 4-3-3 falls from 0.792 to 0.636, and its shots against rise from 6.5 to 10.6.
+  - Against 4-4-2 it barely matters: 0.779 → 0.761.
+  - So the free back five is not the main cause.
+- **"Strikers held high" was not actually tested.** `movement.outletMinX` = 0 gave identical results in every matchup. In these games strikers out of possession are already further forward than that floor, so it never binds. A real test of the two-striker hypothesis needs a different control. Mark this one inconclusive.
+- **The local-numbers edge (D-085) and the wingers' inside pull are small effects.**
+  - Each moves the central shapes by 0.02–0.06.
+  - Switching either off helps 4-1-4-1 against 4-3-3 a little.
+- **Most of the dominance survives every single switch.** 3-5-2 still takes 0.76–0.78 against 4-4-2, and the diamond 0.74–0.80. The shots say the same: 3-5-2 has 19.8 shots for and 8.0 against versus 4-4-2; the diamond has 29.8 for and 11.1 against versus 4-3-3, both unchanged by the switches.
+
+### Possible reading (a hypothesis to test next)
+The shapes that win have more players in the central lanes: three or four central midfielders against two or three. In this engine much of the ball's life may happen near the middle. Pressure, passing options and support then come from whoever is close, and wide players add little either way.
+
+**How to test it (no tuning):** per formation, record:
+- the share of the ball's time in each lane;
+- passes received by players in each lane;
+- the pressure on the carrier by lane.
+
+If the ball rarely reaches the wide lanes, width is undervalued. The fix would then be a general mechanic, such as how attractive a switch or wide pass is, and never a formation bonus.
+
+## Suggested next step (first proposal, superseded by the probes above)
 These are single-control experiments on mirrored PASSIVE games, as CLAUDE.md requires. They locate the cause; they are not tuning.
 - **a.** 3-5-2 with the wing-back drop switched off (WBs keep their midfield anchor without the ball), against 4-4-2 and 4-3-3.
 - **b.** The diamond with one striker moved to an AM slot, to separate "two strikers" from "central numbers".

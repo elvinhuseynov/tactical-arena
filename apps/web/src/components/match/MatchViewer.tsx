@@ -9,6 +9,7 @@ import type { Archetype, MatchReplay, PerTeam, RoundOrders, TacticalReveal, Team
 import { memo, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { KeyMoments } from '@/components/match/KeyMoments';
 import { MatchAnalysis } from '@/components/match/MatchAnalysis';
+import { MatchReport } from '@/components/match/MatchReport';
 import { OrdersPanel } from '@/components/match/OrdersPanel';
 import { PlayersPanel } from '@/components/match/PlayersPanel';
 import { overlayGeometry, type OverlayToggles } from '@/components/match/ReplayOverlays';
@@ -110,13 +111,15 @@ export type PlayControls = {
  * plans are requested only once the clock reaches full time. In play mode the replay holds the rounds played so
  * far and pauses after each one for your next orders.
  */
-export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, startAt = 0 }: {
+export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, startAt = 0, reportMode }: {
   replay: MatchReplay;
   reveal: () => Promise<TacticalReveal>;
   play?: PlayControls;
   onNewMatch: () => void;
   /** Clock second to open at, paused (resuming a match already under way); 0 plays from kick-off. */
   startAt?: number;
+  /** How the match was set up (mode and who controlled each side), for the playtest report. */
+  reportMode?: string;
 }) {
   const trn = useT();
   const timeline = useMemo(() => buildTimeline(replay), [replay]);
@@ -501,6 +504,11 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
             cueTime={cueTime}
             onSeek={watch}
           />
+        )}
+        {revealed && reveal && (
+          <MatchReport replay={replay} reveal={reveal} players={lookup}
+            mode={reportMode ?? (play?.names ? `Two managers: ${play.names.blue ?? 'Blue'} (Blue) v ${play.names.red ?? 'Red'} (Red)`
+              : play ? `Play vs a bot, you are ${play.you ?? 'BLUE'}` : 'Watch a match')} />
         )}
         {fullTime && !reveal && !revealError && (
           <Text textStyle="caption" color="ink.secondary">{trn("Opening the envelopes…")}</Text>

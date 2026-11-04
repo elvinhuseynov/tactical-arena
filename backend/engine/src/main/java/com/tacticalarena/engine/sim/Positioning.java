@@ -334,7 +334,8 @@ final class Positioning {
                         case MID -> m.compactMid();
                         case HIGH -> m.compactHigh();
                     };
-                    double lineX = Formations.DEFENSIVE_LINE_X + (slot.outX() - Formations.DEFENSIVE_LINE_X) * compact;
+                    double outX = slot.x() + (slot.outX() - slot.x()) * sim.config.shape().wingBackDrop();
+                    double lineX = Formations.DEFENSIVE_LINE_X + (outX - Formations.DEFENSIVE_LINE_X) * compact;
                     double follow = m.ballFollowOutOfPossession() * (ballRx - 5000);
                     if (follow > 0) follow *= forwardFollow;
                     double holdLine = Math.min(m.holdLineDepth(), ballRx - m.holdLineBallGap());
