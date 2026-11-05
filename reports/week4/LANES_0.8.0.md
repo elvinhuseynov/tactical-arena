@@ -84,3 +84,32 @@ None of this has been tried yet. Each option below is a general rule for every s
 | C | **Easier to reach a delivery** | Crosses allowed from x 7000 (now 7400) and cut-backs from x 8300 (now 8600). Cross accuracy set toward about 22%, a rough football reference, not tuned on results. | `crossing.minRelX`, `crossing.cutBackMinRelX`, `crossing.accuracyBias` | More crosses from shapes that already have width. | Probably small on its own: the ball seldom reaches the wing in the final third (finding 2). |
 
 A and C can be combined, with A first. Whichever option is picked, I implement a single first value and report it. If the value clearly overshoots or undershoots, I ask before changing it; I don't search for one.
+
+## 5. Option A, first value (balance-0.8.1, D-097)
+
+**Owner's pick.** Option A, 2026-11-05. It is implemented as `crossing.lookahead` 0.5.
+
+**Identity check.** With the lookahead at 0, 200 mixed matches are identical to 0.8.0. At 0.5, 87 of those 200 matches change.
+
+**Commands:**
+- `npm run lab -- formations --pairs 1000 --out reports/week4/balance-0.8.1` (302 s);
+- `npm run lab -- lanes --pairs 500 --out reports/week4/balance-0.8.1` (147 s).
+
+| All formations pooled | 0.8.0 | 0.8.1 |
+|---|---:|---:|
+| Final-third receptions per game, wide / centre | 2.97 / 13.87 | 3.04 / 13.87 |
+| Crosses per game (completion) | 3.55 (16.7%) | 3.62 (16.8%) |
+| Chance value after crosses per game | 0.054 | 0.056 |
+| Shots per game from wide / half / centre | 0.01 / 1.76 / 10.27 | 0.01 / 1.76 / 10.28 |
+| Goals / shots / pass completion per match | 2.40 / 28.1 / 81.5% | 2.40 / 28.1 / 81.5% |
+
+Formation shares move by 0.007 at most (diamond 0.612, 3-5-2 0.598, …, 4-4-2 0.374), which is within noise.
+
+**The first value undershoots, and the reason is clear.**
+- A cross is worth about 0.016 chance quality (0.056 over 3.6 crosses). That is already more than a central reception (about 0.010).
+- On the utility scale it is tiny: 0.5 × 0.016 × `choice.danger` 2.0 against a choice temperature of 0.55 makes a wide pass only about 3% more likely.
+- The lookahead only helps a receiver who is already in a crossing spot, and that happens about 3 times a game.
+
+So the bottleneck is reaching the wing near the box, not choosing the delivery once there. Valuing a reception further back by the delivery it could lead to after a carry or another pass is a value-of-position question, the P4 grid in `MATCH_ENGINE_ARCHITECTURE_REVIEW.md` §4.
+
+**Owner's decision (2026-11-05).** Keep A at 0.5, which is harmless and ready for later. Run the gate and the fresh-seed validation on 0.8.1 now. Reaching the wing is the next design question.

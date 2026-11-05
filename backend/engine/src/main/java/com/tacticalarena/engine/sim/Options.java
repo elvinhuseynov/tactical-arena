@@ -36,7 +36,7 @@ final class Options {
         for (Body r : sim.team(team)) {
             if (r == h) continue;
             boolean beyond = r.relX() > Pitch.SIZE / 2.0 && r.relX() > offsideLimit;
-            if (!beyond) addPass(ctx, options, r);
+            if (!beyond) addPass(ctx, options, r, line);
             // A runner can check a run that has drifted slightly offside; the pass then risks the flag (D-028).
             if (r.position().isRunner() && r.relX() <= offsideLimit + cfg.offside().runCheckUnits()) {
                 addThroughBall(ctx, options, r, line);
@@ -169,7 +169,7 @@ final class Options {
         return nearest.id().equals(td.targetOpponentPlayerId());
     }
 
-    private static void addPass(Context ctx, List<Option> options, Body r) {
+    private static void addPass(Context ctx, List<Option> options, Body r, double line) {
         Sim sim = ctx.sim;
         Body h = ctx.h;
         EngineBalanceConfig.Passing p = sim.config.passing();
@@ -194,7 +194,9 @@ final class Options {
             }
         }
         double danger = sim.chanceQualityFor(r, r.relX(), r.relY(), sim.shotPressureOn(r));
-        double u = utility(ctx, h.relX(), r.relX(), r.relY(), success, danger, length, true, (h.relX() + r.relX()) / 2,
+        double lookahead = sim.config.crossing().lookahead();
+        double valued = lookahead > 0 ? Math.max(danger, lookahead * deliveryValue(sim, r, line)) : danger;
+        double u = utility(ctx, h.relX(), r.relX(), r.relY(), success, valued, length, true, (h.relX() + r.relX()) / 2,
                 receiverPressure, r);
         if (attacksTargetDefender(ctx, r.x, r.y)) u += sim.config.choice().targetDefender();
         options.add(new Option(kind, r, r.x, r.y, length, openness, receiverPressure, 0, danger, success, u, aerialWin));
@@ -211,9 +213,7 @@ final class Options {
         Body h = ctx.h;
         EngineBalanceConfig.Crossing c = sim.config.crossing();
         if (h.relX() < c.minRelX() || Math.abs(h.relY() - 5000) <= BOX_HALF_WIDTH) return;
-        double side = h.relY() < 5000 ? -1 : 1;
-        double[][] spots = {{9450, 5000 + side * 500}, {8950, 5000}, {9450, 5000 - side * 700}};
-        for (double[] spot : spots) {
+        for (double[] spot : crossSpots(h.relY())) {
             double x = Pitch.rel(h.team, spot[0]);
             double y = Pitch.rel(h.team, spot[1]);
             Body r = sim.firstTo(h.team, x, y, h, offsideLimit);
@@ -230,6 +230,55 @@ final class Options {
         }
     }
 
+    /** Near post, penalty spot and far post (team frame) for a cross from {@code relY}'s side. */
+    private static double[][] crossSpots(double relY) {
+        double side = relY < 5000 ? -1 : 1;
+        return new double[][]{{9450, 5000 + side * 500}, {8950, 5000}, {9450, 5000 - side * 700}};
+    }
+
+    /** Teammates a holder at (relX, relY) can cut the ball back to, as {@link #addCutBacks} offers them. */
+    private static boolean cutBackTarget(Body holder, Body r) {
+        return r != holder && !r.keeper() && r.relX() < holder.relX() - 200 && r.relX() >= 8000 && Math.abs(r.relY() - 5000) <= 1800;
+    }
+
+    /**
+     * D-097: expected chance quality of the best delivery {@code r} would have from where he stands, as the cross and
+     * cut-back options would value it if he had the ball now: accuracy × aerial duel × header quality for a cross,
+     * pass success × shot quality for a cut-back; 0 where neither is possible. Reads only the current positions.
+     */
+    static double deliveryValue(Sim sim, Body r, double line) {
+        EngineBalanceConfig cfg = sim.config;
+        EngineBalanceConfig.Crossing c = cfg.crossing();
+        double best = 0;
+        double pressure = sim.pressureOn(r);
+        if (r.relX() >= c.minRelX() && Math.abs(r.relY() - 5000) > BOX_HALF_WIDTH) {
+            double limit = Math.max(line, r.relX()) + cfg.offside().toleranceUnits();
+            for (double[] spot : crossSpots(r.relY())) {
+                double x = Pitch.rel(r.team, spot[0]);
+                double y = Pitch.rel(r.team, spot[1]);
+                Body t = sim.firstTo(r.team, x, y, r, limit);
+                if (t == null) continue;
+                double value = sim.crossAccuracy(r, Pitch.meters(r.x, r.y, x, y), pressure) * sim.crossDuel(t, x, y)
+                        * sim.headerQualityAt(t, x, y);
+                best = Math.max(best, value);
+            }
+        }
+        if (r.relX() >= c.cutBackMinRelX() && Math.abs(r.relY() - 5000) >= 1000) {
+            for (Body t : sim.team(r.team)) {
+                if (!cutBackTarget(r, t)) continue;
+                double length = Pitch.meters(r.x, r.y, t.x, t.y);
+                if (length < 3 || length > 25) continue;
+                double tPressure = sim.pressureFromFront(t);
+                double q = sim.chanceQualityFor(t, t.relX(), t.relY(), tPressure);
+                if (q <= 0) continue;
+                double success = Models.pass(cfg.passing(), r, t, length, pressure, sim.laneOpenness(r, t.x, t.y), tPressure,
+                        sim.localEdge(t, t.x, t.y));
+                best = Math.max(best, success * q);
+            }
+        }
+        return best;
+    }
+
     /** D-082: from near the byline, the ball cut back along the ground to a teammate arriving behind the holder. */
     private static void addCutBacks(Context ctx, List<Option> options) {
         Sim sim = ctx.sim;
@@ -237,7 +286,7 @@ final class Options {
         EngineBalanceConfig.Passing p = sim.config.passing();
         if (h.relX() < sim.config.crossing().cutBackMinRelX() || Math.abs(h.relY() - 5000) < 1000) return;
         for (Body r : sim.team(h.team)) {
-            if (r == h || r.keeper() || r.relX() >= h.relX() - 200 || r.relX() < 8000 || Math.abs(r.relY() - 5000) > 1800) continue;
+            if (!cutBackTarget(h, r)) continue;
             double length = Pitch.meters(h.x, h.y, r.x, r.y);
             if (length < 3 || length > 25) continue;
             double receiverPressure = sim.pressureFromFront(r);

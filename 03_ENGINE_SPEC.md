@@ -161,6 +161,8 @@ Pass choice and pass completion must be separate:
 
 `P(pass completed) = sigmoid(f(passer passing, pressure, length, lane openness, receiver position/control, opponent coverage, energy))`
 
+A pass option's danger term in its utility is the larger of the shot quality at the receiver's spot and `crossing.lookahead` × the best delivery the receiver would have from there: a cross (accuracy × aerial duel × header quality) or a cut-back (pass success × shot quality). This is D-097: it changes what is tried, never whether it succeeds, and 0 switches it off.
+
 A numerical formula must be implemented as **configurable, bounded parameters**, instrumented and tuned against reasonable distributions. No arbitrary magic multiplier that assigns tactic labels direct goal success.
 
 Similarly, chance quality is conditional on location, shot angle, pressure, body context, goalkeeper and finishing; goal resolution samples from the appropriate estimated scoring probability. For the uncalibrated spike, use only the label **chance quality**.

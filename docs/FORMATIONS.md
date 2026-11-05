@@ -72,4 +72,4 @@ Coordinates are in the team's own frame: x 0 is its own goal line, 10000 the opp
 - **Analysis.** It is in `reports/week4/FORMATIONS_0.7.3.md`.
 - **Gate.** The D-084 gate still uses 4-3-3 only, so no new shape is signed off.
 - **Probes.** `npm run lab -- formation-probes` replays five matchups with one control switched off at a time. The results are in the same report.
-- **Balance-0.8.0** (D-096, P3 alone). The spread narrows to 0.376–0.611, and 3-5-2 is no longer weakly dominant. Lanes per formation (`npm run lab -- lanes`) are in `reports/week4/LANES_0.8.0.md`: 86% of shots come from the centre, and a wide reception is valued only for its metres.
+- **Balance-0.8.0** (D-096, P3 alone). The spread narrows to 0.376–0.611, and 3-5-2 is no longer weakly dominant. Lanes per formation (`npm run lab -- lanes`) are in `reports/week4/LANES_0.8.0.md`: 86% of shots come from the centre, and a wide reception is valued only for its metres. The delivery lookahead (D-097, balance-0.8.1) values a pass by the cross or cut-back the receiver would have, but at 0.5 it changes the shares by less than 0.01.
