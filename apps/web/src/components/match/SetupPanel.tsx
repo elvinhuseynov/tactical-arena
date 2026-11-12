@@ -268,12 +268,13 @@ export function SetupPanel({ setup, mode, lineup, benches, pending, error, onCha
         align={{ base: 'stretch', sm: 'end' }}
         justify="space-between"
       >
-        <HStack gap="2" align="end">
-          <Field.Root w="auto">
+        {/* On a narrow phone the seed field gives way, so a long translated Shuffle label never pushes the page sideways. */}
+        <HStack gap="2" align="end" minW="0">
+          <Field.Root w="auto" flex={{ base: '1', sm: 'initial' }} minW="0">
             <Field.Label textStyle="caption" color="ink.secondary">{trn("Match seed")}</Field.Label>
             <Input
               size="sm"
-              w="36"
+              w={{ base: 'full', sm: '36' }}
               rounded="lg"
               inputMode="numeric"
               value={String(setup.seed)}

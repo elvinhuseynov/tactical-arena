@@ -38,6 +38,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** Week 1 behaviour carried over from the retired TypeScript starter, checked against its golden output. */
 class Week1PortTest {
+    /** Three BALANCED players renamed after the port so that no two squads share a surname (D-098); display only. */
+    private static final java.util.Map<String, String> RENAMED = java.util.Map.of(
+            "N. Grant", "N. Garner", "D. Fischer", "D. Fontaine", "L. Novak", "L. Mazur");
+
     private static JsonNode golden() throws IOException {
         try (InputStream in = Week1PortTest.class.getResourceAsStream("/week1-golden.json")) {
             return new ObjectMapper().readTree(in);
@@ -75,7 +79,7 @@ class Week1PortTest {
             JsonNode e = expected.get(i);
             PlayerState p = state.players().get(i);
             assertEquals(e.get("id").asText(), p.id());
-            assertEquals(e.get("name").asText(), p.name());
+            assertEquals(RENAMED.getOrDefault(e.get("name").asText(), e.get("name").asText()), p.name());
             // 4-4-2 and 4-2-3-1 slots may be re-balanced (D-068: 4-4-2 wide players are midfielders); 4-3-3 stays the
             // exact port reference for positions, zones and coordinates.
             if (state.activeOrders().get(p.teamId()).formation() == FormationId.F_4_3_3) {

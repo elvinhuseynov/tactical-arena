@@ -44,6 +44,19 @@ export function waitingOnOpponent(room: RoomView | null): boolean {
 }
 
 /** The invite link: this page's address, or the host computer's network address when the page was opened as localhost. */
+/**
+ * The seat to resume from an earlier visit: the stored one, unless this page was opened from an invite link to a
+ * different room, which then gets its join form instead of dropping the manager back into the old room.
+ */
+export function resumableSeat(stored: string | null, inviteCode: string): RoomSeat | null {
+  try {
+    const seat = stored ? (JSON.parse(stored) as RoomSeat) : null;
+    return seat && (!inviteCode || seat.code === inviteCode) ? seat : null;
+  } catch {
+    return null;
+  }
+}
+
 export function inviteLink(origin: string, code: string, addresses: string[]): string {
   const url = new URL(origin);
   if ((url.hostname === 'localhost' || url.hostname === '127.0.0.1') && addresses.length) url.hostname = addresses[0];
@@ -214,14 +227,10 @@ export function FriendMatch({ mode, onModeChange }: { mode: MatchMode; onModeCha
   const storedSeat = useStored(SEAT_KEY);
   /** undefined: use the seat stored by an earlier visit, if any. */
   const [chosenSeat, setChosenSeat] = useState<RoomSeat | null | undefined>(undefined);
-  const seat = useMemo(() => {
-    if (chosenSeat !== undefined) return chosenSeat;
-    try {
-      return storedSeat ? (JSON.parse(storedSeat) as RoomSeat) : null;
-    } catch {
-      return null;
-    }
-  }, [chosenSeat, storedSeat]);
+  const seat = useMemo(
+    () => (chosenSeat !== undefined ? chosenSeat : resumableSeat(storedSeat, inviteCode)),
+    [chosenSeat, storedSeat, inviteCode],
+  );
   const [room, setRoom] = useState<RoomView | null>(null);
   /** End of the last round already played when this page first loaded the room: a reload resumes there. */
   const [resumeAt, setResumeAt] = useState(0);

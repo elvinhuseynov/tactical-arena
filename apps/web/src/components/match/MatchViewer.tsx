@@ -285,7 +285,7 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
         <Stack gap="3" minW="0">
           <Box ref={pitchRef} rounded="card" overflow="hidden" position="relative" scrollMarginTop="4">
             <MatchPitch
-              players={players}
+              players={onPitch}
               numbers={numbers}
               sample={sample}
               flights={flights}

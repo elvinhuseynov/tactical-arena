@@ -28,12 +28,25 @@ public final class Squads {
     public static final String ENGINE_VERSION = "0.8.0-zone-v0";
 
     private static final Map<Archetype, List<String>> NAMES = new EnumMap<>(Map.of(
-            Archetype.BALANCED, List.of("N. Grant", "A. Keller", "S. Mendes", "D. Fischer", "M. Duarte", "I. Rahman",
-                    "L. Novak", "F. Costa", "P. Hale", "C. Moreno", "R. Vale"),
+            Archetype.BALANCED, List.of("N. Garner", "A. Keller", "S. Mendes", "D. Fontaine", "M. Duarte", "I. Rahman",
+                    "L. Mazur", "F. Costa", "P. Hale", "C. Moreno", "R. Vale"),
             Archetype.POSSESSION, List.of("L. Rami", "A. Meier", "D. Kovac", "R. Santos", "T. Moreau", "Y. Silva",
                     "M. Fischer", "K. Park", "S. Almeida", "A. Leone", "O. Reyes"),
             Archetype.COUNTER, List.of("J. Hayes", "E. Brooks", "M. Iqbal", "N. Mensah", "P. Han", "D. Grant",
                     "V. Cole", "A. Vega", "C. Ortiz", "R. Novak", "F. Bello")));
+
+    /**
+     * Red's names when both sides field the same squad, so a mirror match never shows two players of the same name.
+     * Names are display only: ids, attributes and results are the same either way. Every surname across all lists is
+     * unique, so the surname shown on a pitch token always tells the players apart.
+     */
+    private static final Map<Archetype, List<String>> MIRROR_NAMES = new EnumMap<>(Map.of(
+            Archetype.BALANCED, List.of("E. Larsen", "T. Nwosu", "R. Herrera", "K. Dahl", "P. Lemaire", "A. Farouk",
+                    "J. Varga", "M. Pereira", "S. Holt", "D. Castillo", "L. Byrne"),
+            Archetype.POSSESSION, List.of("B. Sorensen", "C. Akande", "E. Vidal", "G. Horvat", "H. Bauer", "I. Moreira",
+                    "J. Hedlund", "K. Yilmaz", "L. Ferraro", "N. Okoro", "O. Strand"),
+            Archetype.COUNTER, List.of("A. Doyle", "B. Kariuki", "C. Lund", "D. Sousa", "E. Petit", "F. Engel",
+                    "G. Barros", "H. Otieno", "I. Romero", "J. Falk", "K. Mwangi")));
 
     /** Substitutes (D-094), one per {@link #BENCH} position and in that order. */
     private static final Map<Archetype, List<String>> BENCH_NAMES = new EnumMap<>(Map.of(
@@ -43,6 +56,15 @@ public final class Squads {
                     "J. Weber"),
             Archetype.COUNTER, List.of("G. Adeyemi", "L. Brandt", "T. Rossi", "W. Clarke", "Z. Haddad", "P. Moretti",
                     "S. Quinn")));
+
+    /** Red's substitutes in a mirror match; see {@link #MIRROR_NAMES}. */
+    private static final Map<Archetype, List<String>> MIRROR_BENCH_NAMES = new EnumMap<>(Map.of(
+            Archetype.BALANCED, List.of("F. Osei", "G. Nyberg", "H. Navarro", "I. Tanaka", "J. Kowal", "C. Dumont",
+                    "R. Abbott"),
+            Archetype.POSSESSION, List.of("P. Galvan", "Q. Hassan", "R. Nilsen", "S. Duval", "T. Kaya", "U. Novotny",
+                    "V. Crespo"),
+            Archetype.COUNTER, List.of("L. Rocha", "M. Wolff", "N. Fournier", "O. Lucas", "P. Sandoval", "Q. Ahmed",
+                    "R. Kerr")));
 
     /** Every side's bench: one substitute for each unit of the team, rated like a starter in that position. */
     public static final List<Position> BENCH = List.of(Position.GK, Position.CB, Position.FB, Position.WB, Position.CM,
@@ -100,10 +122,16 @@ public final class Squads {
 
     /** The side's substitutes before any lineup choice: ids continue after the eleven's ({@code -12} to {@code -18}). */
     public static List<Bench.Player> benchOf(TeamId team, Archetype archetype) {
+        return benchOf(team, archetype, false);
+    }
+
+    /** As {@link #benchOf(TeamId, Archetype)}, with Red's mirror-match names when {@code mirror} (see {@link #MIRROR_NAMES}). */
+    public static List<Bench.Player> benchOf(TeamId team, Archetype archetype, boolean mirror) {
+        List<String> names = (mirrored(team, mirror) ? MIRROR_BENCH_NAMES : BENCH_NAMES).get(archetype);
         List<Bench.Player> bench = new ArrayList<>();
         for (int i = 0; i < BENCH.size(); i++) {
             Position p = BENCH.get(i);
-            bench.add(new Bench.Player(team + "-" + archetype + "-" + (12 + i), BENCH_NAMES.get(archetype).get(i), p,
+            bench.add(new Bench.Player(team + "-" + archetype + "-" + (12 + i), names.get(i), p,
                     p == Position.GK ? KEEPERS.get(archetype) : outfield(p, archetype)));
         }
         return bench;
@@ -118,16 +146,22 @@ public final class Squads {
      * @throws IllegalArgumentException if the lineup is not eleven of the squad, each once, with a keeper in goal
      */
     public static Side createSide(TeamId team, Archetype archetype, FormationId formation, List<String> lineup) {
+        return createSide(team, archetype, formation, lineup, false);
+    }
+
+    /** As {@link #createSide(TeamId, Archetype, FormationId, List)}; {@code mirror}: both sides field this squad. */
+    public static Side createSide(TeamId team, Archetype archetype, FormationId formation, List<String> lineup, boolean mirror) {
+        List<String> names = (mirrored(team, mirror) ? MIRROR_NAMES : NAMES).get(archetype);
         List<FormationSlot> slots = Formations.slots(formation);
         List<PlayerState> pool = new ArrayList<>();
         for (int i = 0; i < slots.size(); i++) {
             FormationSlot s = slots.get(i);
             FormationSlot o = Formations.orient(s, team);
-            pool.add(new PlayerState(team + "-" + archetype + "-" + (i + 1), NAMES.get(archetype).get(i), team,
+            pool.add(new PlayerState(team + "-" + archetype + "-" + (i + 1), names.get(i), team,
                     s.position(), i, s.role(), o.zone(), o.x(), o.y(), 10000,
                     s.position() == Position.GK ? KEEPERS.get(archetype) : outfield(s.position(), archetype)));
         }
-        List<Bench.Player> bench = benchOf(team, archetype);
+        List<Bench.Player> bench = benchOf(team, archetype, mirror);
         if (lineup == null) return new Side(pool, new Bench(bench, 0, 0));
         Map<String, Bench.Player> byId = new LinkedHashMap<>();
         for (PlayerState p : pool) byId.put(p.id(), new Bench.Player(p.id(), p.name(), p.naturalPosition(), p.attributes()));
@@ -174,9 +208,15 @@ public final class Squads {
         return createFixture(FixtureOptions.defaults());
     }
 
+    /** Only Red is renamed in a mirror match, so Blue's names never depend on the opponent. */
+    private static boolean mirrored(TeamId team, boolean mirror) {
+        return mirror && team == TeamId.RED;
+    }
+
     public static MatchState createFixture(FixtureOptions o) {
-        Side blue = createSide(TeamId.BLUE, o.blueSquad(), o.blueFormation(), o.blueLineup());
-        Side red = createSide(TeamId.RED, o.redSquad(), o.redFormation(), o.redLineup());
+        boolean mirror = o.blueSquad() == o.redSquad();
+        Side blue = createSide(TeamId.BLUE, o.blueSquad(), o.blueFormation(), o.blueLineup(), mirror);
+        Side red = createSide(TeamId.RED, o.redSquad(), o.redFormation(), o.redLineup(), mirror);
         List<PlayerState> players = new ArrayList<>(blue.players());
         players.addAll(red.players());
         return new MatchState(ENGINE_VERSION, EngineBalanceConfig.defaults().version(), 0, 0, PerTeam.of(0, 0),

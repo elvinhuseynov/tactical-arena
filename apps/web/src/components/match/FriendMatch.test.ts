@@ -1,6 +1,6 @@
 import type { RoomView } from '@tactical-arena/contracts';
 import { describe, expect, it } from 'vitest';
-import { inviteLink, mergeRoom, waitingOnOpponent } from '@/components/match/FriendMatch';
+import { inviteLink, mergeRoom, resumableSeat, waitingOnOpponent } from '@/components/match/FriendMatch';
 import { parseRoomView, PrivatePayloadError } from '@/lib/api';
 import { sampleView } from '@/test/fixtureView';
 
@@ -15,6 +15,15 @@ function view(extra: Partial<RoomView> = {}): RoomView {
 }
 
 describe('two-manager rooms', () => {
+  it('resumes a stored seat, except when an invite link names another room', () => {
+    const stored = JSON.stringify({ code: 'K7QX2M', token: 't', team: 'RED' });
+    expect(resumableSeat(stored, '')?.code).toBe('K7QX2M');
+    expect(resumableSeat(stored, 'K7QX2M')?.code).toBe('K7QX2M');
+    expect(resumableSeat(stored, 'ZZ9P4A')).toBeNull();
+    expect(resumableSeat(null, 'ZZ9P4A')).toBeNull();
+    expect(resumableSeat('{not json', '')).toBeNull();
+  });
+
   it('keeps the rounds it holds and appends only the ones a poll returns', () => {
     const held = view({ rounds: [round(0), round(1)] });
     const polled = view({ rounds: [round(2)], nextRound: 3 });

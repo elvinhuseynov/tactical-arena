@@ -157,13 +157,16 @@ export function OrdersPanel({ nextRound, lastOrders, squad, view, numbers, energ
             : trn("Round {0} of 10. The bot decides at the same time from what it has seen so far and never sees your orders.", [nextRound + 1])}
         </Text>
       </Stack>
-      <Stack gap="2" p="3" rounded="xl" bg="blackAlpha.50" _dark={{ bg: 'whiteAlpha.50' }}>
-        <Text textStyle="caption" fontWeight="600">{trn("Fatigue check after {0}′", [from])}</Text>
-        <SimpleGrid columns={{ base: 1, sm: 2 }} gap="3">
-          <FatigueCheck team={you} you={you} players={players} numbers={numbers} energy={energy} />
-          <FatigueCheck team={other} you={you} players={players} numbers={numbers} energy={energy} />
-        </SimpleGrid>
-      </Stack>
+      {nextRound > 0 && (
+        // Nobody has run yet before kick-off, so there is nothing to check.
+        <Stack gap="2" p="3" rounded="xl" bg="blackAlpha.50" _dark={{ bg: 'whiteAlpha.50' }}>
+          <Text textStyle="caption" fontWeight="600">{trn("Fatigue check after {0}′", [from])}</Text>
+          <SimpleGrid columns={{ base: 1, sm: 2 }} gap="3">
+            <FatigueCheck team={you} you={you} players={players} numbers={numbers} energy={energy} />
+            <FatigueCheck team={other} you={you} players={players} numbers={numbers} energy={energy} />
+          </SimpleGrid>
+        </Stack>
+      )}
       <Fieldset disabled={pending} border="0" p="0" m="0" minW="0">
         <Stack gap="5">
           <Stack gap="2" p="3" rounded="xl" borderWidth="1px" borderColor="hairline">
