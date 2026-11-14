@@ -48,7 +48,8 @@ export function parsePublicMatchView(json: unknown): PublicMatchView {
   return view;
 }
 
-const API_BASE_URL = process.env.API_BASE_URL ?? 'http://localhost:8080';
+/** Server-side calls only (the fixture page); the same variable that next.config.ts proxies /api to. */
+const API_BASE_URL = (process.env.API_BASE_URL?.trim() || 'http://localhost:8080').replace(/\/+$/, '');
 
 export type FixtureQuery = { blueFormation: string; redFormation: string; blueSquad: string; redSquad: string };
 

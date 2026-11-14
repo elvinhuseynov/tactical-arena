@@ -16,6 +16,24 @@ export function useBrowserValue(read: () => string | null): string | null {
   }, () => null);
 }
 
+/**
+ * True for an address that only makes sense on the same machine or local network: localhost, `.local` names and the
+ * private IPv4 ranges. A page served from one is a LAN game (D-091); anything else is the hosted site.
+ */
+export function isPrivateHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h === '::1') return true;
+  const ip = h.split('.').map(Number);
+  if (ip.length !== 4 || ip.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  return ip[0] === 127 || ip[0] === 10 || (ip[0] === 192 && ip[1] === 168) || (ip[0] === 172 && ip[1] >= 16 && ip[1] <= 31);
+}
+
+/** Whether this page is open on a local or private address; null while rendering on the server and during hydration. */
+export function useOnPrivateNetwork(): boolean | null {
+  const value = useBrowserValue(() => (isPrivateHost(window.location.hostname) ? 'yes' : 'no'));
+  return value === null ? null : value === 'yes';
+}
+
 /** The `?room=` code of an invite link, upper-cased, or null. */
 export function useInviteCode(): string | null {
   return useBrowserValue(() => new URLSearchParams(window.location.search).get('room')?.toUpperCase() ?? null);

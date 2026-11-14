@@ -70,7 +70,7 @@ The engine's behaviour, calibration snapshot, simplifications and proposed mecha
 
 ## Playing a friend on the same Wi-Fi
 
-No deployment needed: one computer runs the game, and anyone on the same network plays from a browser (laptop or phone).
+No deployment needed: one computer runs the game, and anyone on the same network plays from a browser (laptop or phone). For the hosted public beta (Vercel + Render free tiers), see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 1. On the host computer, start both servers: `npm run api` in one terminal and `npm run dev` in another. Only port 3000 has to be reachable: the browser talks to the API through the web server.
 2. Open `http://localhost:3000/match` and choose **Play a friend → Open a room**. You manage Blue.

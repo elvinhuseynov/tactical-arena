@@ -16,7 +16,7 @@ import {
   browserLocale, createRoom, errorMessage, getRoom, joinRoom, lanAddresses, parsePublicMatchView, roomReveal, sealRoomOrders,
 } from '@/lib/api';
 import type { PlayerEnergy } from '@/lib/fatigue';
-import { store, useInviteCode, useStored } from '@/lib/browserState';
+import { store, useInviteCode, useOnPrivateNetwork, useStored } from '@/lib/browserState';
 import { pool } from '@/lib/lineup';
 import { benchOf } from '@/lib/roster';
 import { SQUADS, TEAM_NAME } from '@/lib/matchText';
@@ -43,7 +43,6 @@ export function waitingOnOpponent(room: RoomView | null): boolean {
   return room.phase === 'ORDERS' && room.sealed[room.you === 'BLUE' ? 'blue' : 'red'];
 }
 
-/** The invite link: this page's address, or the host computer's network address when the page was opened as localhost. */
 /**
  * The seat to resume from an earlier visit: the stored one, unless this page was opened from an invite link to a
  * different room, which then gets its join form instead of dropping the manager back into the old room.
@@ -57,6 +56,7 @@ export function resumableSeat(stored: string | null, inviteCode: string): RoomSe
   }
 }
 
+/** The invite link: this page's address, or the host computer's network address when the page was opened as localhost. */
 export function inviteLink(origin: string, code: string, addresses: string[]): string {
   const url = new URL(origin);
   if ((url.hostname === 'localhost' || url.hostname === '127.0.0.1') && addresses.length) url.hostname = addresses[0];
@@ -173,9 +173,11 @@ function WaitingRoom({ room, onLeave }: { room: RoomView; onLeave: () => void })
   const trn = useT();
   const [addresses, setAddresses] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
+  // On the hosted site the invite link is simply this page's address; the same-network hints are for a LAN game only.
+  const local = useOnPrivateNetwork() === true;
   useEffect(() => {
-    lanAddresses().then(setAddresses).catch(() => setAddresses([]));
-  }, []);
+    if (local) lanAddresses().then(setAddresses).catch(() => setAddresses([]));
+  }, [local]);
   const link = typeof window === 'undefined' ? '' : inviteLink(window.location.origin, room.code, addresses);
   async function copy() {
     try {
@@ -191,7 +193,9 @@ function WaitingRoom({ room, onLeave }: { room: RoomView; onLeave: () => void })
       <Text fontFamily="mono" fontSize={{ base: '2.5rem', md: '3.25rem' }} fontWeight="700" letterSpacing="0.15em" lineHeight="1" aria-live="polite">
         {room.code}
       </Text>
-      <Text>{trn('Send this link to the other manager. Their device must be on the same network as this computer.')}</Text>
+      <Text>{local
+        ? trn('Send this link to the other manager. Their device must be on the same network as this computer.')
+        : trn('Send this link to the other manager.')}</Text>
       <HStack gap="2" w="full" wrap="wrap">
         <Text as="code" fontFamily="mono" textStyle="caption" px="3" py="2" rounded="lg" bg="blackAlpha.50" _dark={{ bg: 'whiteAlpha.100' }}
           flex="1" minW="0" wordBreak="break-all" userSelect="all">
@@ -201,7 +205,7 @@ function WaitingRoom({ room, onLeave }: { room: RoomView; onLeave: () => void })
           {copied ? trn('Copied') : trn('Copy link')}
         </Button>
       </HStack>
-      {addresses.length > 1 && (
+      {local && addresses.length > 1 && (
         <Text textStyle="caption" color="ink.secondary">
           {trn('If the link does not open on their device, try this computer’s other addresses: {0}', [addresses.slice(1).join(', ')])}
         </Text>

@@ -1,0 +1,32 @@
+# Render Blueprint for the Tactical Arena API (docs/DEPLOYMENT.md). Free instance, one process: every open room lives
+# in this one JVM's memory, so never raise numInstances or add autoscaling.
+services:
+  - type: web
+    name: tactical-arena-api
+    runtime: docker
+    # Must stay explicit: a Blueprint without a plan creates a paid instance.
+    plan: free
+    region: frankfurt
+    numInstances: 1
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - backend/**
+        - render.yaml
+      ignoredPaths:
+        - backend/lab/**
+    envVars:
+      # A hosted server must not report its internal network addresses (they are useless to players).
+      - key: ROOMS_LAN_ADDRESSES
+        value: "false"
+      # Rooms held in memory at once, and how long an untouched room is kept. Measured on 0.1 CPU / 512 MB: idle
+      # ~190 MB, ~290 MB with seven finished rooms held; 12 leaves headroom under the ~307 MB heap (docs/DEPLOYMENT.md).
+      - key: ROOMS_MAX_OPEN
+        value: "12"
+      - key: ROOMS_IDLE
+        value: 2h
+      - key: TOMCAT_MAX_THREADS
+        value: "30"

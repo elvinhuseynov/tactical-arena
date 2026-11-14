@@ -1,0 +1,8 @@
+# Only the Gradle build and the engine and api sources go into the image.
+**/build
+**/.gradle
+lab/src
+**/*.iml
+.idea
+.env
+.env.*

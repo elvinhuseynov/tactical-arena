@@ -15,6 +15,8 @@ import com.tacticalarena.engine.model.RoundResult;
 import com.tacticalarena.engine.model.TeamId;
 import com.tacticalarena.engine.policy.MatchRunner.PlayedMatch;
 import com.tacticalarena.engine.validation.PublicProjection;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.net.Inet4Address;
@@ -43,16 +45,40 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Service
 public class RoomService {
+    /** Defaults for a local machine; a small hosted instance lowers them (see application.properties). */
     static final Duration IDLE = Duration.ofHours(6);
-    private static final int MAX_ROOMS = 500;
+    static final int MAX_ROOMS = 500;
     private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
     private final MatchService matches;
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
 
+    private final int maxRooms;
+    private final Duration idle;
+    private final boolean lanAddressesEnabled;
+
     public RoomService(MatchService matches) {
+        this(matches, MAX_ROOMS, IDLE, true);
+    }
+
+    /**
+     * @param maxRooms            open rooms at once; each holds a whole match in memory
+     * @param idle                a room untouched this long is dropped
+     * @param lanAddressesEnabled whether {@link #lanAddresses()} reports this machine's private addresses; off on a
+     *                            hosted server, whose internal addresses are useless to players and should not leak
+     */
+    @Autowired
+    public RoomService(MatchService matches,
+                       @Value("${tactical-arena.rooms.max-open:" + MAX_ROOMS + "}") int maxRooms,
+                       @Value("${tactical-arena.rooms.idle:6h}") Duration idle,
+                       @Value("${tactical-arena.rooms.lan-addresses:true}") boolean lanAddressesEnabled) {
+        if (maxRooms < 1) throw new IllegalArgumentException("tactical-arena.rooms.max-open must be at least 1");
+        if (idle.isNegative() || idle.isZero()) throw new IllegalArgumentException("tactical-arena.rooms.idle must be positive");
         this.matches = matches;
+        this.maxRooms = maxRooms;
+        this.idle = idle;
+        this.lanAddressesEnabled = lanAddressesEnabled;
     }
 
     private static final class Room {
@@ -101,7 +127,7 @@ public class RoomService {
     public Seat create(RoomSide side) {
         checkSide(side, TeamId.BLUE);
         dropIdle();
-        if (rooms.size() >= MAX_ROOMS) throw new IllegalArgumentException("The server has too many open rooms. Try again later");
+        if (rooms.size() >= maxRooms) throw new IllegalArgumentException("The server has too many open rooms. Try again later");
         String code;
         do {
             StringBuilder b = new StringBuilder();
@@ -216,6 +242,7 @@ public class RoomService {
      * loopback and public addresses are left out, and bridges (virtual machines, internet sharing) come last.
      */
     public List<String> lanAddresses() {
+        if (!lanAddressesEnabled) return List.of();
         record Found(int rank, String nic, String address) {
         }
         List<Found> out = new ArrayList<>();
@@ -256,7 +283,7 @@ public class RoomService {
     }
 
     private void dropIdle() {
-        Instant cutoff = Instant.now().minus(IDLE);
+        Instant cutoff = Instant.now().minus(idle);
         rooms.values().removeIf(r -> r.touched.isBefore(cutoff));
     }
 }

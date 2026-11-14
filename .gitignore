@@ -5,7 +5,11 @@ out/
 coverage/
 *.tsbuildinfo
 .DS_Store
-.env*.local
+# Secrets and local settings: never committed. The .env.example files document every variable.
+.env
+.env.*
+!.env.example
+.vercel
 next-env.d.ts
 
 # Java / Gradle

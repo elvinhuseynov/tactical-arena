@@ -8,6 +8,7 @@ import type {
   Archetype, FormationLabel, MatchSetup, PublicPlayer, SideSetup, TargetedInput, TeamId, TeamTactics,
 } from '@tactical-arena/contracts';
 import type { ReactNode } from 'react';
+import { useOnPrivateNetwork } from '@/lib/browserState';
 import { CONTROLLERS, SQUADS, TARGETED, TEAM_NAME } from '@/lib/matchText';
 import { FORMATION_NAME, FORMATIONS, isDefender } from '@/lib/formations';
 import { FormationSelector, OpponentBoard } from '@/components/match/FormationSelector';
@@ -198,6 +199,7 @@ function SideCard({ team, side, squad, bench, opponents, mode, onChange }: {
 /** Watch a simulated match, play a bot, or play another manager (D-091); with a line on what each means. */
 export function ModeSwitch({ mode, onModeChange }: { mode: MatchMode; onModeChange: (mode: MatchMode) => void }) {
   const trn = useT();
+  const local = useOnPrivateNetwork() === true;
   return (
     <Stack gap="2">
       <SegmentGroup.Root size="sm" alignSelf="start" value={mode} {...fluidSegments('sm')}
@@ -214,7 +216,9 @@ export function ModeSwitch({ mode, onModeChange }: { mode: MatchMode; onModeChan
           ? trn('The server simulates all 90 minutes; you watch it back.')
           : mode === 'play'
             ? trn('You manage Blue. After every nine minutes the match pauses and you set your orders for the next round; the bot decides at the same time without seeing yours.')
-            : trn('Two managers, one match. One opens a room and shares its code; the other joins from any device on the same network. You both seal orders for every nine minutes without seeing each other’s.')}
+            : local
+              ? trn('Two managers, one match. One opens a room and shares its code; the other joins from any device on the same network. You both seal orders for every nine minutes without seeing each other’s.')
+              : trn('Two managers, one match. One opens a room and shares its code; the other joins from any device. You both seal orders for every nine minutes without seeing each other’s.')}
       </Text>
     </Stack>
   );
