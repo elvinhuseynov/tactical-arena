@@ -111,6 +111,25 @@ You need to be signed in to Vercel with GitHub access to the repository.
 
 You don't need a `vercel.json`, and no Vercel settings are kept in the repository.
 
+**Optional: the Feedback button** (D-100). Players rate the game, choose feedback or bug, comment and may attach a screenshot.
+- The button opens a Tally form (free: unlimited responses, file uploads, an email per response) as a popup over the page.
+- If the popup script is blocked, the form opens in a new tab instead.
+
+Setting it up:
+1. In your Tally account, create the form with:
+   - a rating question;
+   - a choice of "Feedback" or "Bug report";
+   - a long-text comment;
+   - an optional file upload;
+   - an optional email;
+   - **hidden fields** named `page`, `locale`, `build`, `viewport` and `userAgent`.
+2. Publish the form and copy its id, the code in `https://tally.so/r/<id>`.
+3. In Vercel, add `NEXT_PUBLIC_FEEDBACK_FORM_ID` = that id, then redeploy (the value is fixed at build time).
+   Without it, the button is hidden.
+
+The button sends no seat tokens and no orders, only the page address, language, deployed commit, window size and browser.
+Tally's script loads only when someone clicks the button.
+
 ## 4. Smoke test the live beta (multiplayer)
 
 Use two different devices or browsers, for example a laptop and a phone on mobile data. Two tabs in one browser share the same saved seat.

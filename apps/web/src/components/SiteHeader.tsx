@@ -3,6 +3,7 @@
 import { LanguageSelector, useT } from '@/i18n/provider';
 import { Box, Flex, HStack, Link, Text } from '@chakra-ui/react';
 import NextLink from 'next/link';
+import { FeedbackButton } from '@/components/FeedbackButton';
 
 const NAV = [
   { href: '/', label: 'Spike status' },
@@ -34,9 +35,10 @@ export function SiteHeader() {
             </Link>
           ))}
         </HStack>
-        <Box order={{ base: 2, md: 3 }} ml={{ base: 'auto', md: '0' }} textStyle="caption">
+        <HStack order={{ base: 2, md: 3 }} ml={{ base: 'auto', md: '0' }} gap="2" textStyle="caption">
+          <FeedbackButton />
           <LanguageSelector />
-        </Box>
+        </HStack>
       </Flex>
     </Box>
   );
