@@ -18,6 +18,26 @@ browser ──HTTPS──▶ Vercel (Next.js) ──/api/* proxy──▶ Render
   - Orders are sealed with `POST /api/rooms/{code}/orders`.
   - The seat token travels in the `X-Seat-Token` header.
 
+## Live beta (deployed 2026-11-15)
+
+| | Address | Account |
+|---|---|---|
+| Website | https://tactical-arena-livid.vercel.app | Vercel team "elvinhuseynov's projects" (Hobby), project `tactical-arena` |
+| API | https://tactical-arena-api.onrender.com (health: `/actuator/health`) | Render workspace "personal projects", Blueprint `tactical-arena`, service `tactical-arena-api` (Free) |
+| Code | https://github.com/elvinhuseynov/tactical-arena (private) | |
+
+Both services deploy automatically on every push to `main`:
+- Render rebuilds only when `backend/**` or `render.yaml` changes.
+- Vercel rebuilds the website.
+
+Live smoke test, 2026-11-15, all passed:
+- pages loaded in 1.2–1.7 s;
+- `/api` was proxied with `no-store`, and the LAN lookup was empty;
+- a full 10-round room played through Vercel, at 2–5 s per round;
+- a watched match loaded in 6.6 s;
+- a two-browser friend room joined, sealed and played;
+- a reload resumed the seat.
+
 ## 1. Before every deploy (local)
 
 ```bash
