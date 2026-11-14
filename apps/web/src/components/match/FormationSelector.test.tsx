@@ -64,7 +64,7 @@ function Harness({ onLineup }: { onLineup: (l: string[] | undefined) => void }) 
   const [formation, setFormation] = useState<FormationLabel>('4-3-3');
   return (
     <FormationSelector team="BLUE" formation={formation} slots={squad} lineup={lineup} onFormation={setFormation}
-      bench={bench.filter((p) => !lineup?.includes(p.id))}
+      bench={bench.filter((p) => !lineup?.includes(p.id))} players={bench}
       onLineup={(l) => {
         setLineup(l);
         onLineup(l);
@@ -121,6 +121,14 @@ describe('formation selector', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start a bench player instead' }));
     fireEvent.click(screen.getByRole('button', { name: /#18 18/ }));
     expect(onLineup).toHaveBeenLastCalledWith([...naturalLineup(squad).slice(0, 9), 'BLUE-18', 'BLUE-11']);
+    // He now stands in the slot, the player he replaced is on the bench, and the lineup is valid as shown.
+    expect(slotButtons()[9].textContent).toContain('BLUE 18');
+    expect(screen.queryByText('The lineup names a player who is not in this squad.')).toBeNull();
+    fireEvent.click(slotButtons()[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Start a bench player instead' }));
+    fireEvent.click(screen.getByRole('button', { name: /#12 12/ }));
+    expect(slotButtons()[0].textContent).toContain('BLUE 12');
+    expect(screen.queryByText('The lineup names a player who is not in this squad.')).toBeNull();
     expect(lineupProblem(squad, [...naturalLineup(squad).slice(0, 9), 'BLUE-18', 'BLUE-11'], bench)).toBeNull();
     expect(lineupProblem(squad, ['BLUE-12', ...naturalLineup(squad).slice(1)], bench)).toBeNull();
     expect(lineupProblem(squad, ['BLUE-1', 'BLUE-12', ...naturalLineup(squad).slice(2)], bench)).toBe('The goalkeeper must stay in goal.');

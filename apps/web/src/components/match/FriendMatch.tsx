@@ -153,6 +153,7 @@ function Lobby({ mode, onModeChange, initialCode, initialName, onSeat }: {
         </SimpleGrid>
         <FormationSelector team={team} formation={formation} slots={slots} lineup={lineup}
           bench={fixture ? benchOf(fixture, team).filter((p) => !lineup?.includes(p.id)).concat(lineup ? slots.filter((p) => !lineup.includes(p.id)) : []) : []}
+          players={fixture ? benchOf(fixture, team) : []}
           onFormation={(f) => {
             setFormation(f);
             setLineup(undefined);

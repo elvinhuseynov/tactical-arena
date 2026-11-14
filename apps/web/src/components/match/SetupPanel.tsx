@@ -160,6 +160,7 @@ function SideCard({ team, side, squad, bench, opponents, mode, onChange }: {
         formation={side.formation}
         slots={squad}
         bench={bench.filter((p) => !side.lineup?.includes(p.id)).concat(side.lineup ? squad.filter((p) => !side.lineup!.includes(p.id)) : [])}
+        players={bench}
         lineup={side.lineup}
         onFormation={(formation) => onChange({ ...side, formation })}
         onLineup={(lineup) => onChange({ ...side, lineup })}

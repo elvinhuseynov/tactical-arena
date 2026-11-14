@@ -129,7 +129,10 @@ export function FormationSelector({ team, formation, slots, lineup, bench = [], 
   lineup: string[] | undefined;
   /** Substitutes who can still come on. */
   bench?: PublicPlayer[];
-  /** Other players the lineup may name (the eleven on the pitch during a match). */
+  /**
+   * Every other player the lineup may name: the eleven on the pitch during a match, or the whole bench before kick-off.
+   * {@code bench} lists only who is still available, so a substitute already put in a slot is found here.
+   */
   players?: PublicPlayer[];
   /** Energy in percent, during a match. */
   energy?: (id: string) => number;
@@ -145,10 +148,11 @@ export function FormationSelector({ team, formation, slots, lineup, bench = [], 
   const trn = useT();
   const [selection, setSelection] = useState<Selection>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'inspect' });
-  const fielded = applyLineup(slots, lineup, [...players, ...bench], trn);
+  const known = [...players, ...bench];
+  const fielded = applyLineup(slots, lineup, known, trn);
   const current = lineup ?? naturalLineup(slots, trn);
   const outOfPosition = fielded.filter((p) => p.position !== p.naturalPosition);
-  const problem = inMatch ? null : lineupProblem(slots, lineup, bench, trn);
+  const problem = inMatch ? null : lineupProblem(slots, lineup, known, trn);
   const label = (p: PublicPlayer) => `#${shirtNumber(p.id)} ${p.name}`;
   const close = () => {
     setSelection(null);
