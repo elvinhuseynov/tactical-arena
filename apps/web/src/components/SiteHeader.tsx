@@ -7,7 +7,6 @@ import NextLink from 'next/link';
 const NAV = [
   { href: '/', label: 'Spike status' },
   { href: '/match', label: 'Match viewer' },
-  { href: '/dev/pitch', label: 'Fixture pitch' },
 ];
 
 export function SiteHeader() {
