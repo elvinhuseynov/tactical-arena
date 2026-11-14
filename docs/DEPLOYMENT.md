@@ -25,6 +25,7 @@ browser ──HTTPS──▶ Vercel (Next.js) ──/api/* proxy──▶ Render
 | Website | https://tactical-arena-livid.vercel.app | Vercel team "elvinhuseynov's projects" (Hobby), project `tactical-arena` |
 | API | https://tactical-arena-api.onrender.com (health: `/actuator/health`) | Render workspace "personal projects", Blueprint `tactical-arena`, service `tactical-arena-api` (Free) |
 | Code | https://github.com/elvinhuseynov/tactical-arena (private) | |
+| Feedback form | https://tally.so/r/PR1x80 (`NEXT_PUBLIC_FEEDBACK_FORM_ID` = `PR1x80` in Vercel) | Tally; an email for each response |
 
 Both services deploy automatically on every push to `main`:
 - Render rebuilds only when `backend/**` or `render.yaml` changes.
