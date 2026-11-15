@@ -8,7 +8,7 @@ import type {
   Archetype, FormationLabel, MatchSetup, PublicPlayer, SideSetup, TargetedInput, TeamId, TeamTactics,
 } from '@tactical-arena/contracts';
 import type { ReactNode } from 'react';
-import { useOnPrivateNetwork } from '@/lib/browserState';
+import { useDeveloperMode, useOnPrivateNetwork } from '@/lib/browserState';
 import { CONTROLLERS, SQUADS, TARGETED, TEAM_NAME } from '@/lib/matchText';
 import { FORMATION_NAME, FORMATIONS, isDefender } from '@/lib/formations';
 import { FormationSelector, OpponentBoard } from '@/components/match/FormationSelector';
@@ -281,6 +281,7 @@ export function SetupPanel({ setup, mode, lineup, benches, pending, error, below
   onKickOff: () => void;
 }) {
   const trn = useT();
+  const [developer] = useDeveloperMode();
   const ready = setupComplete(setup);
   /** Wide screens show the shape preview pinned in the side column; narrow ones under the formation picker. */
   const wide = useBreakpointValue({ base: false, lg: true }) ?? false;
@@ -355,8 +356,9 @@ export function SetupPanel({ setup, mode, lineup, benches, pending, error, below
       >
         <Stack direction={{ base: 'column', sm: 'row' }} gap="3" align={{ base: 'stretch', sm: 'center' }} justify="space-between">
           <Stack gap="1" minW="0" flex="1">
-            {/* On a narrow phone the seed field gives way, so a long translated Shuffle label never pushes the page sideways. */}
-            <HStack gap="2" align="end" minW="0">
+            {/* On a narrow phone the seed field gives way, so a long translated Shuffle label never pushes the page sideways.
+                Without developer mode every kick-off draws a fresh seed (still in the match report). */}
+            {developer && <HStack gap="2" align="end" minW="0">
               <Field.Root w="auto" flex={{ base: '1', sm: 'initial' }} minW="0">
                 <Field.Label textStyle="caption" color="ink.secondary">{trn("Match seed")}</Field.Label>
                 <Input
@@ -378,7 +380,7 @@ export function SetupPanel({ setup, mode, lineup, benches, pending, error, below
                 className="pressable"
                 onClick={() => onChange({ ...setup, seed: Math.floor(Math.random() * 1_000_000_000) })}
               >{trn("Shuffle")}</Button>
-            </HStack>
+            </HStack>}
             {!ready && (
               <Text textStyle="caption" color="ink.secondary">{trn("Choose the player for your targeted order first.")}</Text>
             )}

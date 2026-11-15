@@ -14,7 +14,7 @@ export function I18nProvider({ children, initialLocale = 'en' }: { children: Rea
   const t = useMemo(() => translator(locale), [locale]);
   useEffect(() => {
     document.documentElement.lang = locale;
-    document.title = `${t(pathname === '/match' ? 'Match viewer' : pathname === '/dev/pitch' ? 'Fixture pitch' : 'Spike status')} · Tactical Arena`;
+    document.title = `${t(pathname === '/match' ? '[nav] Play' : pathname === '/dev/pitch' ? 'Fixture pitch' : 'Home')} · Tactical Arena`;
   }, [locale, t, pathname]);
   const value = useMemo(() => ({ locale, t, setLocale: (next: Locale) => {
     const supported = resolveLocale(next);

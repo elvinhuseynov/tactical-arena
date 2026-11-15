@@ -26,6 +26,7 @@ import {
   type Cue, type Sample,
 } from '@/lib/replay';
 import { turningPoints } from '@/lib/turningPoints';
+import { useDeveloperMode } from '@/lib/browserState';
 
 /** Simulated seconds per real second. 10× plays a nine-minute round in 54 s; 3× is for following single moves. */
 const SPEEDS = [3, 10, 30, 60, 120] as const;
@@ -143,8 +144,12 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(10);
   const [reveal, setReveal] = useState<TacticalReveal | null>(null);
   const [revealError, setRevealError] = useState<UserMessage | null>(null);
-  const [debug, setDebug] = useState(false);
-  const [keyframesOnly, setKeyframesOnly] = useState(false);
+  const [developer] = useDeveloperMode();
+  const [debugOn, setDebug] = useState(false);
+  const [keyframesOnlyOn, setKeyframesOnly] = useState(false);
+  /** Tester-only views count only while developer mode is on. */
+  const debug = developer && debugOn;
+  const keyframesOnly = developer && keyframesOnlyOn;
   const [toggles, setToggles] = useState<OverlayToggles>({ shape: false, lines: false, numbers: false });
   const [jump, setJump] = useState<JumpKind>('goals');
 
@@ -317,14 +322,14 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
           <Text textStyle="caption" color="ink.secondary" minH="5" lineClamp={2} aria-live="off">
             {trn(fresh && cue ? `${clock(cue.at)}  ${caption}` : caption)}
           </Text>
-          <Text textStyle="caption" color="ink.secondary" fontSize="11px" data-testid="keyframe-badge">
+          {developer && <Text textStyle="caption" color="ink.secondary" fontSize="11px" data-testid="keyframe-badge">
             {trn(keyframesOnly
               ? trn("Keyframes only: the frame recorded at {0}", [clock(keyframe.at)])
               : keyframe.between
                 ? trn("Between recorded keyframes ({0} s after one); movement is interpolated", [keyframe.since.toFixed(1)])
                 : trn("Recorded keyframe at {0}", [clock(keyframe.at)]))}
             {trn(anyOverlay ? trn(" · overlays from the keyframe at {0}", [clock(keyframe.at)]) : '')}
-          </Text>
+          </Text>}
 
           {awaitingOrders && play && (
             <OrdersPanel
@@ -423,8 +428,10 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
                     {trn(label)}
                   </Button>
                 ))}
-                <Button size="xs" rounded="full" variant={keyframesOnly ? 'subtle' : 'ghost'} aria-pressed={keyframesOnly} className="pressable"
-                  onClick={() => setKeyframesOnly(!keyframesOnly)}>{trn("Keyframes only")}</Button>
+                {developer && (
+                  <Button size="xs" rounded="full" variant={keyframesOnly ? 'subtle' : 'ghost'} aria-pressed={keyframesOnly} className="pressable"
+                    onClick={() => setKeyframesOnly(!keyframesOnly)}>{trn("Keyframes only")}</Button>
+                )}
               </HStack>
             </HStack>
             <HStack justify="space-between" gap="3" wrap="wrap">
@@ -445,14 +452,16 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
                     {trn(complete ? trn("Skip to full time") : trn("Skip to end of round"))}
                   </Button>
                 )}
-                <Button
-                  size="xs"
-                  variant={debug ? 'subtle' : 'ghost'}
-                  rounded="full"
-                  className="pressable"
-                  aria-pressed={debug}
-                  onClick={() => setDebug(!debug)}
-                >{trn("Debug")}</Button>
+                {developer && (
+                  <Button
+                    size="xs"
+                    variant={debug ? 'subtle' : 'ghost'}
+                    rounded="full"
+                    className="pressable"
+                    aria-pressed={debug}
+                    onClick={() => setDebug(!debug)}
+                  >{trn("Debug")}</Button>
+                )}
                 <Button size="xs" variant="ghost" rounded="full" className="pressable" onClick={onNewMatch}>{trn("New match")}</Button>
               </HStack>
             </HStack>
@@ -521,7 +530,7 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
         )}
       </Card>
 
-      <Text textStyle="caption" color="ink.secondary" textAlign="center">{trn('Seed {0} · engine {1} · {2}. Movement comes from the engine’s broadcast track; every line is a recorded pass, carry or shot. Tokens are nudged apart only to stay readable.', [replay.seed, replay.engineVersion, replay.balanceVersion])}</Text>
+      {developer && <Text textStyle="caption" color="ink.secondary" textAlign="center">{trn('Seed {0} · engine {1} · {2}. Movement comes from the engine’s broadcast track; every line is a recorded pass, carry or shot. Tokens are nudged apart only to stay readable.', [replay.seed, replay.engineVersion, replay.balanceVersion])}</Text>}
     </Stack>
   );
 }

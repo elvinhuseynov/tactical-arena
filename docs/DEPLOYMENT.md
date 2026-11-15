@@ -136,7 +136,7 @@ Tally's script loads only when someone clicks the button.
 Use two different devices or browsers, for example a laptop and a phone on mobile data. Two tabs in one browser share the same saved seat.
 
 1. **Wake the server.** Open `https://<service>.onrender.com/actuator/health` and wait for `UP`. After 15 idle minutes this takes about 2 minutes.
-2. **Home page** loads in under 3 s. **Match viewer → Watch a match → Kick off**: the replay plays (about 10 s to simulate at 0.1 CPU).
+2. **Home page** loads in under 3 s. **Play → Watch a match → Kick off**: the replay plays (about 10 s to simulate at 0.1 CPU).
 3. **Play vs a bot:** play one round, make a substitution, and seal the next round.
 4. **Play a friend:**
    - Device A opens a room. The text must not mention "the same network", and the link must be the `vercel.app` address.
