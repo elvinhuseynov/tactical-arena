@@ -28,19 +28,28 @@ const previewWith = (x: number): ShapePreview => ({
   players: [{ playerId: 'BLUE-BALANCED-9', x, y: 5000 }, { playerId: 'RED-BALANCED-9', x: 3000, y: 5000 }],
 });
 
-describe('order choice cards', () => {
-  it('offer each option as a radio and describe the chosen one to screen readers', () => {
+describe('order rows', () => {
+  it('offer each option as a radio, name the group, and describe the chosen one to screen readers', async () => {
     const guide = ORDER_GUIDE[0] as OrderGuide;
     const { rerender } = wrap(<OrderChoice guide={guide} value="MIXED" onChange={() => undefined} />);
     const radios = () => screen.getAllByRole('radio') as HTMLInputElement[];
     expect(radios().map((r) => r.value)).toEqual(['SHORT', 'MIXED', 'DIRECT']);
     expect(radios().map((r) => r.checked)).toEqual([false, true, false]);
-    const details = () => document.getElementById(screen.getByRole('radiogroup').getAttribute('aria-describedby')!)!;
-    expect(details().textContent).toContain('Mixed: in the engine');
-    expect(details().textContent).toContain('Players prefer passes of about 16 m.');
+    expect(screen.getByRole('radiogroup', { name: 'Build-up' })).toBeTruthy();
+    const described = () => screen.getByRole('radiogroup').getAttribute('aria-describedby')!.split(' ')
+      .map((id) => document.getElementById(id)!.textContent).join(' ');
+    // Only the chosen option is described in one line; engine and trade-offs sit behind a closed disclosure.
+    expect(described()).toContain('A balance of short combinations and passes into space.');
+    expect(screen.queryByText('Get the ball forward early, often over the press.')).toBeNull();
+    expect(described()).toContain('Mixed: in the engine');
+    expect(described()).toContain('Players prefer passes of about 16 m.');
+    const details = screen.getByRole('button', { name: 'Details' });
+    expect(details.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(details);
+    await waitFor(() => expect(details.getAttribute('aria-expanded')).toBe('true'));
     rerender(<ChakraProvider value={system}><OrderChoice guide={guide} value="DIRECT" onChange={() => undefined} /></ChakraProvider>);
     expect(radios().map((r) => r.checked)).toEqual([false, false, true]);
-    expect(details().textContent).toContain('Runners stay on the opponent’s last line');
+    expect(described()).toContain('Runners stay on the opponent’s last line');
   });
 });
 
@@ -66,14 +75,40 @@ describe('sealed orders between rounds', () => {
   const last: RoundOrders = { formation: '4-3-3', tactics: TACTICS, targeted: { kind: 'NONE', playerId: null } };
   const energy = (): PlayerEnergy => ({ energy: 9000, percent: 90, tiringSince: null, asOf: 540 });
 
+  it('opens on a summary that keeps the last plan in one click', () => {
+    stubApi();
+    const onLock = vi.fn();
+    wrap(<OrdersPanel nextRound={3} lastOrders={{ ...last, substitutions: [{ outId: 'BLUE-10', inId: 'BLUE-18' }] }} squad="BALANCED"
+      view={sampleView()} numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} score={{ blue: 1, red: 0 }} />);
+    expect(screen.queryByRole('button', { name: 'Seal orders and play' })).toBeNull();
+    expect(screen.getByText('Fatigue check after 27′: no one is tiring yet.')).toBeTruthy();
+    expect(screen.getByText(/never sees them/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep plan and play' }));
+    // The same orders as an untouched form: last round's substitutions are not made again.
+    expect(onLock).toHaveBeenCalledWith(last);
+  });
+
+  it('flags only the players who are actually tiring', () => {
+    stubApi();
+    const tiringIds = new Set(['BLUE-7', 'RED-9']);
+    const mixed = (id: string): PlayerEnergy => tiringIds.has(id)
+      ? { energy: 5200, percent: 52, tiringSince: 400, asOf: 540 } : { energy: 8000, percent: 80, tiringSince: null, asOf: 540 };
+    wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={sampleView()}
+      numbers={new Map()} energy={mixed} pending={false} error={null} onLock={vi.fn()} />);
+    expect(screen.getAllByText('Tiring')).toHaveLength(2);
+    expect(screen.getAllByText('52%')).toHaveLength(2);
+    expect(screen.queryByText('80%')).toBeNull();
+  });
+
   it('lists exactly what changes from the last round before the orders are sealed', () => {
     stubApi();
     const onLock = vi.fn();
     wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={sampleView()}
       numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} />);
-    expect(screen.getByText('Same as the last round.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Change orders' }));
+    expect(screen.getByTestId('order-changes').textContent).toBe('Same as the last round.');
     fireEvent.click(screen.getByRole('button', { name: '4-4-2' }));
-    expect(screen.getByText(/^Formation:/).textContent).toBe('Formation: 4-3-3 → 4-4-2');
+    expect(screen.getByTestId('order-changes').textContent).toBe('Changed: Formation 4-3-3 → 4-4-2');
     fireEvent.click(screen.getByRole('button', { name: 'Seal orders and play' }));
     expect(onLock).toHaveBeenCalledWith({ ...last, formation: '4-4-2' });
   });
@@ -83,6 +118,7 @@ describe('sealed orders between rounds', () => {
     const onLock = vi.fn();
     wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={viewWithBench()}
       numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Change orders' }));
     expect(screen.getByText(/Substitutions left: 4 of 5/)).toBeTruthy();
     const slots = await waitFor(() => screen.getByRole('list', { name: 'Lineup by slot' }).querySelectorAll('button'));
     fireEvent.click(slots[9]);
@@ -100,6 +136,7 @@ describe('sealed orders between rounds', () => {
     const onLock = vi.fn();
     wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={sampleView()}
       numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Change orders' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Targeted order' }), { target: { value: 'MARK_PLAYER' } });
     fireEvent.click(screen.getAllByRole('button', { name: '#10 RED 10, ST' })[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Seal orders and play' }));
@@ -119,6 +156,7 @@ describe('sealed orders between rounds', () => {
     const onLock = vi.fn();
     wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={sampleView()}
       numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Change orders' }));
     fireEvent.click(screen.getByRole('button', { name: '4-2-3-1' }));
     await waitFor(() => expect(screen.getByText(/Players re-arranged for 4-2-3-1/)).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Seal orders and play' }));
@@ -148,6 +186,8 @@ describe('shape preview', () => {
     }));
     vi.stubGlobal('fetch', fetch);
     const { rerender, container } = wrap(<ShapePreviewPitch squad="BALANCED" formation="4-3-3" tactics={TACTICS} />);
+    // Until the engine answers, the pitch says it is loading rather than showing an empty pitch.
+    expect(screen.getByText('Loading the preview…')).toBeTruthy();
     rerender(<ChakraProvider value={system}><ShapePreviewPitch squad="BALANCED" formation="4-3-3" tactics={{ ...TACTICS, defensivePosture: 'HIGH' }} /></ChakraProvider>);
     const body = JSON.parse(String((fetch.mock.calls.at(-1)![1] as RequestInit).body));
     expect(Object.keys(body).sort()).toEqual(['formation', 'scenario', 'squad', 'tactics']);
@@ -161,5 +201,6 @@ describe('shape preview', () => {
     const xs = [...container.querySelectorAll('title')].filter((t) => t.textContent === 'Your #9')
       .map((t) => t.parentElement!.getAttribute('transform'));
     expect(xs).toEqual(['translate(630 340)']);
+    expect(screen.queryByText('Loading the preview…')).toBeNull();
   });
 });

@@ -24,6 +24,8 @@ export type TurningPoint = {
   observed: string[];
   reading?: string;
   needsOrders: boolean;
+  /** The recorded events this point is built from (none for a tactical change), so lists of events can mark them. */
+  eventIds: string[];
 };
 
 type Context = {
@@ -98,6 +100,7 @@ function createLocalized(trn: Translator) {
       return {
         id: `goal-${g.id}`, kind: 'GOAL' as const, at, seekTo: Math.max(0, (shot ? ctx.cueTime.get(shot.id) ?? shot.second : at) - 8), teamId: team,
         title: trn("{0} scores for {1}", [who(ctx.players, g.actorId), trn(TEAM_NAME[team])]), observed, needsOrders: false,
+        eventIds: shot ? [g.id, shot.id] : [g.id],
       };
     });
   }
@@ -115,7 +118,7 @@ function createLocalized(trn: Translator) {
         seekTo: Math.max(0, (ctx.cueTime.get(e.id) ?? e.second) - 4), teamId: loser,
         title: trn("{0} lost the ball in its own defensive third", [trn(TEAM_NAME[loser])]),
         observed: [trn("{0} won it; {1} {2} {3} s later.", [who(ctx.players, e.actorId), trn(TEAM_NAME[e.teamId]), outcome, Math.round(next.shot.second - e.second)])],
-        needsOrders: false,
+        needsOrders: false, eventIds: [e.id, next.shot.id],
       });
     });
     return out;
@@ -133,7 +136,7 @@ function createLocalized(trn: Translator) {
         id: `overload-${s.id}`, kind: 'OVERLOAD' as const, at, seekTo: Math.max(0, at - 6), teamId: s.teamId,
         title: trn("{0} outnumbered the defence at a shot", [trn(TEAM_NAME[s.teamId])]),
         observed: [numbersLine(s.teamId, near.n, near.frameAt), trn("{0} shot: {1}.", [who(ctx.players, s.actorId), trn(String(s.evidence.outcome ?? '').toLowerCase()) || trn('recorded')])],
-        needsOrders: false,
+        needsOrders: false, eventIds: [s.id],
       }];
     });
   }
@@ -170,6 +173,7 @@ function createLocalized(trn: Translator) {
       out.push({
         id: `counter-${e.id}`, kind: 'FAILED_COUNTER', at: ctx.cueTime.get(next.shot.id) ?? next.shot.second, seekTo: Math.max(0, lossAt - 6),
         teamId: loser, title: trn("{0}’s counter broke down", [trn(TEAM_NAME[loser])]), observed, needsOrders: true,
+        eventIds: [e.id, next.shot.id],
       });
     });
     return out;
@@ -195,7 +199,7 @@ function createLocalized(trn: Translator) {
           id: `adjust-${a.teamId}-${a.round}`, kind: 'ADJUSTMENT', at, seekTo: at, teamId: a.teamId,
           title: trn("{0} changed orders at {1}′", [trn(TEAM_NAME[a.teamId]), a.round * 9]),
           observed: [a.changes.map((c) => `${c.control}: ${c.from} → ${c.to}`).join('; ') + '.'],
-          needsOrders: true,
+          needsOrders: true, eventIds: [],
         });
       }
     }

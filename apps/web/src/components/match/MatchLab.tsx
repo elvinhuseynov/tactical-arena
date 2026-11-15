@@ -8,10 +8,11 @@ import { Box, Stack, Text } from '@chakra-ui/react';
 import type { MatchReplay, MatchSetup, PublicMatchView, RoundOrders, SideSetup } from '@tactical-arena/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { FriendMatch } from '@/components/match/FriendMatch';
-import { useInviteCode } from '@/lib/browserState';
+import { useDeveloperMode, useInviteCode } from '@/lib/browserState';
 import { MatchViewer } from '@/components/match/MatchViewer';
 import { SetupPanel, type MatchMode } from '@/components/match/SetupPanel';
 import { Pitch } from '@/components/pitch/Pitch';
+import { PitchLoading } from '@/components/pitch/PitchLoading';
 import { browserLocale, parsePublicMatchView, playReveal, playRound, revealMatch, simulateMatch } from '@/lib/api';
 import { benchOf } from '@/lib/roster';
 
@@ -21,7 +22,8 @@ const DEFAULT_TACTICS: SideSetup['tactics'] = {
 
 const DEFAULT_SETUP: MatchSetup = {
   seed: 42,
-  blue: { squad: 'POSSESSION', formation: '4-3-3', controller: 'MANUAL', tactics: DEFAULT_TACTICS, targeted: { kind: 'NONE', playerId: null } },
+  // Watching shows two bots; in play mode you manage Blue whatever is chosen here (see forPlay).
+  blue: { squad: 'POSSESSION', formation: '4-3-3', controller: 'REACTIVE', tactics: DEFAULT_TACTICS, targeted: { kind: 'NONE', playerId: null } },
   red: { squad: 'COUNTER', formation: '4-4-2', controller: 'COUNTER', tactics: DEFAULT_TACTICS, targeted: { kind: 'NONE', playerId: null } },
 };
 
@@ -61,7 +63,8 @@ export function MatchLab() {
   const invite = useInviteCode();
   const [chosenMode, setMode] = useState<MatchMode | null>(null);
   /** An invite link (`?room=`) opens the two-manager lobby. */
-  const mode: MatchMode = chosenMode ?? (invite ? 'friend' : 'watch');
+  const mode: MatchMode = chosenMode ?? (invite ? 'friend' : 'play');
+  const [developer] = useDeveloperMode();
   const [lineup, setLineup] = useState<PublicMatchView | null>(null);
   const [match, setMatch] = useState<Match | null>(null);
   const [pending, setPending] = useState(false);
@@ -89,7 +92,9 @@ export function MatchLab() {
     setPending(true);
     setError(null);
     try {
-      const snapshot = mode === 'play' ? forPlay(setup) : setup;
+      // The seed field is a developer control; otherwise each match draws its own seed, kept in the replay and the report.
+      const seeded = developer ? setup : { ...setup, seed: Math.floor(Math.random() * 1_000_000_000) };
+      const snapshot = mode === 'play' ? forPlay(seeded) : seeded;
       if (mode === 'watch') {
         setMatch({ mode, setup: snapshot, replay: await simulateMatch(snapshot) });
       } else if (mode === 'play') {
@@ -161,29 +166,30 @@ export function MatchLab() {
   }
 
   return (
-    <Stack gap="6">
-      <SetupPanel
-        setup={mode === 'play' ? forPlay(setup) : setup}
-        mode={mode}
-        lineup={lineup?.players ?? []}
-        benches={{ BLUE: lineup ? benchOf(lineup, 'BLUE') : [], RED: lineup ? benchOf(lineup, 'RED') : [] }}
-        pending={pending}
-        error={error}
-        onChange={(next) => {
-          setError(null);
-          setSetup((prev) => withValidTargets(prev, next));
-        }}
-        onModeChange={setMode}
-        onKickOff={kickOff}
-      />
-      {lineup && (
+    <SetupPanel
+      setup={mode === 'play' ? forPlay(setup) : setup}
+      mode={mode}
+      lineup={lineup?.players ?? []}
+      benches={{ BLUE: lineup ? benchOf(lineup, 'BLUE') : [], RED: lineup ? benchOf(lineup, 'RED') : [] }}
+      pending={pending}
+      error={error}
+      below={(lineup || !error) && (
         <Stack gap="2">
           <Text textStyle="caption" color="ink.secondary">{trn("Line-ups at their formation positions")}</Text>
-          <Box rounded="card" overflow="hidden">
-            <Pitch view={lineup} />
-          </Box>
+          {lineup ? (
+            <Box rounded="card" overflow="hidden">
+              <Pitch view={lineup} />
+            </Box>
+          ) : <PitchLoading label={trn("Loading line-up…")} />}
         </Stack>
       )}
-    </Stack>
+      onChange={(next) => {
+        setError(null);
+        // In play mode Blue shows as "You"; keep the manager chosen for watching.
+        setSetup((prev) => withValidTargets(prev, mode === 'play' ? { ...next, blue: { ...next.blue, controller: prev.blue.controller } } : next));
+      }}
+      onModeChange={setMode}
+      onKickOff={kickOff}
+    />
   );
 }

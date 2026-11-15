@@ -25,6 +25,9 @@ export function negotiateLocale(header: string | null | undefined): Locale {
   return candidates[0]?.language as Locale ?? 'en';
 }
 
+/** The context prefix of a key such as "[nav] Play". */
+const CONTEXT = /^\[[a-z]+\] /;
+
 export function translator(locale: Locale): Translator {
   const t: Translator = (message, values) => {
     if (typeof message === 'object' && message !== null) {
@@ -32,7 +35,8 @@ export function translator(locale: Locale): Translator {
     }
     const key = String(message ?? '');
     const catalog = locale === 'en' ? null : catalogs[locale];
-    const template = catalog && Object.hasOwn(catalog, key) ? catalog[key] : key;
+    // A key may carry a context ("[nav] Play") where one English word has two meanings; English shows the text after it.
+    const template = catalog && Object.hasOwn(catalog, key) ? catalog[key] : key.replace(CONTEXT, '');
     return values ? template.replace(/\{(\d+)\}/g, (token, index: string) => {
       const value = values[Number(index)];
       return typeof value === 'object' && value !== null && 'key' in value

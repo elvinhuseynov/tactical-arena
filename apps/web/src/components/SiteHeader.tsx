@@ -6,8 +6,8 @@ import NextLink from 'next/link';
 import { FeedbackButton } from '@/components/FeedbackButton';
 
 const NAV = [
-  { href: '/', label: 'Spike status' },
-  { href: '/match', label: 'Match viewer' },
+  { href: '/', label: 'Home' },
+  { href: '/match', label: '[nav] Play' },
 ];
 
 export function SiteHeader() {

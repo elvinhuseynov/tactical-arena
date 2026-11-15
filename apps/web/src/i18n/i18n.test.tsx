@@ -22,6 +22,12 @@ describe('internationalization', () => {
     expect(translator('ru')('Preview unavailable: {0}', [{ key: 'Invalid tactics' }])).toBe('Предпросмотр недоступен: Недопустимая тактика');
   });
 
+  it('tells apart one English word with two meanings by a context prefix that English never shows', () => {
+    expect(translator('en')('[nav] Play')).toBe('Play');
+    expect(translator('ru')('[nav] Play')).toBe('Играть');
+    expect(translator('ru')('Play')).toBe('Воспроизвести');
+  });
+
   it('covers every catalog key in all languages with matching interpolation values', () => {
     const placeholders = (s: string) => [...s.matchAll(/\{\d+\}/g)].map((m) => m[0]).sort();
     for (const catalog of [az, tr, ru]) {

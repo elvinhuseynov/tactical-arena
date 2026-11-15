@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
 const noSubscription = () => () => undefined;
 
@@ -51,4 +51,39 @@ export function store(key: string, value: string | null) {
   } catch {
     // Not persisted; the page still works.
   }
+}
+
+const DEVELOPER_KEY = 'ta-developer';
+const developerListeners = new Set<() => void>();
+
+function subscribeDeveloper(onChange: () => void) {
+  developerListeners.add(onChange);
+  // Another tab switching the setting.
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === DEVELOPER_KEY) onChange();
+  };
+  window.addEventListener('storage', onStorage);
+  return () => {
+    developerListeners.delete(onChange);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+/**
+ * Tester-only controls (match seed, debug overlay, keyframe captions, engine versions): off by default, kept in local
+ * storage. Every reader on the page updates when it is switched.
+ */
+export function useDeveloperMode(): [boolean, (on: boolean) => void] {
+  const value = useSyncExternalStore(subscribeDeveloper, () => {
+    try {
+      return window.localStorage.getItem(DEVELOPER_KEY);
+    } catch {
+      return null;
+    }
+  }, () => null);
+  const set = useCallback((on: boolean) => {
+    store(DEVELOPER_KEY, on ? 'on' : null);
+    developerListeners.forEach((listener) => listener());
+  }, []);
+  return [value === 'on', set];
 }

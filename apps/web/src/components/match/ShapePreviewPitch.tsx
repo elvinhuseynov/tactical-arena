@@ -4,7 +4,7 @@ import type { UserMessage } from '@/i18n/core';
 
 import { errorMessage } from '@/lib/api';
 import { useT } from '@/i18n/provider';
-import { HStack, SegmentGroup, Stack, Text } from '@chakra-ui/react';
+import { Box, HStack, SegmentGroup, Spinner, Stack, Text } from '@chakra-ui/react';
 import type { Archetype, FormationLabel, ShapePreview, ShapeScenario, TeamTactics } from '@tactical-arena/contracts';
 import { useEffect, useState } from 'react';
 import { Ball, PitchSurface, PlayerToken } from '@/components/pitch/Pitch';
@@ -55,6 +55,7 @@ export function ShapePreviewPitch({ squad, formation, tactics }: { squad: Archet
           <SegmentGroup.Items items={SCENARIOS.map((s) => ({ value: s.value, label: trn(s.label) }))} />
         </SegmentGroup.Root>
       </HStack>
+      <Box position="relative" aria-busy={preview === null && !error}>
       <PitchSurface label={trn("Engine target positions for your orders: {0}", [trn(current.caption)])}>
         {preview?.players.filter((p) => p.playerId.startsWith('RED')).map((p) => {
           const { cx, cy } = toSvg(p.x, p.y);
@@ -70,6 +71,13 @@ export function ShapePreviewPitch({ squad, formation, tactics }: { squad: Archet
         })}
         {preview && <Ball x={preview.ball.x} y={preview.ball.y} />}
       </PitchSurface>
+      {preview === null && !error && (
+        <HStack position="absolute" inset="0" justify="center" gap="2" color="white" bg="blackAlpha.300" rounded="lg" role="status">
+          <Spinner size="sm" />
+          <Text textStyle="caption" fontWeight="600">{trn("Loading the preview…")}</Text>
+        </HStack>
+      )}
+      </Box>
       <Text textStyle="caption" color="ink.secondary" aria-live="polite">
         {trn(error
           ? trn("Preview unavailable: {0}", [error])

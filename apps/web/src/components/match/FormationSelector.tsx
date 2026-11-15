@@ -1,7 +1,7 @@
 'use client';
 
 import { useT } from '@/i18n/provider';
-import { Box, Button, HStack, Stack, Text, Wrap, chakra } from '@chakra-ui/react';
+import { Box, Button, HStack, Spinner, Stack, Text, Wrap, chakra } from '@chakra-ui/react';
 import type { FormationLabel, PublicPlayer, TeamId } from '@tactical-arena/contracts';
 import { useState, type ReactNode } from 'react';
 import { PitchSurface, PlayerToken, shirtNumber, shortName, toSvgUpright } from '@/components/pitch/Pitch';
@@ -10,6 +10,8 @@ import { applyLineup, isNatural, lineupProblem, naturalLineup, replaceInSlot, su
 import { allRatings } from '@/lib/ratings';
 import { toSvg } from '@/lib/pitchGeometry';
 import { separate } from '@/lib/tokenLayout';
+import { Disclosure } from '@/components/ui/Disclosure';
+import { PitchLoading } from '@/components/pitch/PitchLoading';
 
 const SlotButton = chakra('button');
 
@@ -120,7 +122,7 @@ function PlayerCard({ player, slotPosition, reference, energy, actions, onClose 
  * stands in, with his own ratings. The keeper stays in goal and can only be replaced by the bench keeper.
  */
 export function FormationSelector({ team, formation, slots, lineup, bench = [], players = [], energy, inMatch = false,
-  substituteBlock = null, onFormation, onLineup, onSubstitute }: {
+  substituteBlock = null, collapsibleLineup = false, onFormation, onLineup, onSubstitute }: {
   team: TeamId;
   formation: FormationLabel;
   /** The players the formation picks for its slots, in slot order (spots, positions and reference ratings); empty while loading. */
@@ -140,6 +142,8 @@ export function FormationSelector({ team, formation, slots, lineup, bench = [], 
   inMatch?: boolean;
   /** Why no substitution can be made now, or null. */
   substituteBlock?: string | null;
+  /** The pitch, the slot list and the bench sit behind a closed "Lineup and bench" disclosure (the formation stays in view). */
+  collapsibleLineup?: boolean;
   onFormation?: (formation: FormationLabel) => void;
   onLineup: (lineup: string[] | undefined) => void;
   /** During a match: {@code inId} comes on in {@code slot} for whoever stands there. */
@@ -200,24 +204,8 @@ export function FormationSelector({ team, formation, slots, lineup, bench = [], 
       : mode.kind === 'bringOn' ? trn("Tap the player {0} replaces.", [bench.find((b) => b.id === mode.id)?.name ?? ''])
         : null;
 
-  return (
-    <Stack gap="3">
-      {onFormation && (
-        <Stack gap="1.5">
-          <Text textStyle="caption" color="ink.secondary">{trn("Formation")}</Text>
-          <Wrap gap="1.5" role="group" aria-label={trn("Formation")}>
-            {FORMATIONS.map((f) => (
-              <Button key={f} size="xs" rounded="full" variant={f === formation ? 'solid' : 'outline'} aria-pressed={f === formation}
-                className="pressable" onClick={() => onFormation(f)}>
-                {trn(FORMATION_NAME[f] ?? f)}
-              </Button>
-            ))}
-          </Wrap>
-        </Stack>
-      )}
-
-      {slots.length > 0 && (
-        <>
+  const lineupSection = (
+    <>
           <LineupPitch label={trn("{0} lineup in {1}", [team === 'BLUE' ? trn("Blue") : trn("Red"), trn(FORMATION_NAME[formation] ?? formation)])}
             draw={(place, scale) => fielded.map((p, slot) => {
                 const { cx, cy } = place(slots[slot].x, slots[slot].y);
@@ -331,8 +319,43 @@ export function FormationSelector({ team, formation, slots, lineup, bench = [], 
             </Stack>
           )}
           {problem && <Text textStyle="caption" color="red.500" role="alert">{trn(problem)}</Text>}
-        </>
+    </>
+  );
+
+  return (
+    <Stack gap="3">
+      {onFormation && (
+        <Stack gap="1.5">
+          <Text textStyle="caption" color="ink.secondary">{trn("Formation")}</Text>
+          <Wrap gap="1.5" role="group" aria-label={trn("Formation")}>
+            {FORMATIONS.map((f) => (
+              <Button key={f} size="xs" rounded="full" variant={f === formation ? 'solid' : 'outline'} aria-pressed={f === formation}
+                className="pressable" onClick={() => onFormation(f)}>
+                {trn(FORMATION_NAME[f] ?? f)}
+              </Button>
+            ))}
+          </Wrap>
+        </Stack>
       )}
+
+      {slots.length > 0 && (collapsibleLineup ? (
+        <Disclosure label={trn("Lineup and bench")}
+          status={problem ? trn("needs attention") : outOfPosition.length ? trn("{0} out of position", [outOfPosition.length]) : null}>
+          <Stack gap="3">{lineupSection}</Stack>
+        </Disclosure>
+      ) : lineupSection)}
+      {/* The slots arrive from the API; until then say so rather than show an empty pitch. */}
+      {slots.length === 0 && (collapsibleLineup ? (
+        <HStack gap="2" role="status">
+          <Spinner size="xs" color="ink.secondary" />
+          <Text textStyle="caption" color="ink.secondary">{trn("Loading line-up…")}</Text>
+        </HStack>
+      ) : (
+        <>
+          <Box display={{ base: 'none', lg: 'block' }}><PitchLoading label={trn("Loading line-up…")} /></Box>
+          <Box display={{ base: 'block', lg: 'none' }} w="full" maxW="md" mx="auto"><PitchLoading label={trn("Loading line-up…")} upright /></Box>
+        </>
+      ))}
     </Stack>
   );
 }
