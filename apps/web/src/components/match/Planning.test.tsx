@@ -75,14 +75,40 @@ describe('sealed orders between rounds', () => {
   const last: RoundOrders = { formation: '4-3-3', tactics: TACTICS, targeted: { kind: 'NONE', playerId: null } };
   const energy = (): PlayerEnergy => ({ energy: 9000, percent: 90, tiringSince: null, asOf: 540 });
 
+  it('opens on a summary that keeps the last plan in one click', () => {
+    stubApi();
+    const onLock = vi.fn();
+    wrap(<OrdersPanel nextRound={3} lastOrders={{ ...last, substitutions: [{ outId: 'BLUE-10', inId: 'BLUE-18' }] }} squad="BALANCED"
+      view={sampleView()} numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} score={{ blue: 1, red: 0 }} />);
+    expect(screen.queryByRole('button', { name: 'Seal orders and play' })).toBeNull();
+    expect(screen.getByText('Fatigue check after 27′: no one is tiring yet.')).toBeTruthy();
+    expect(screen.getByText(/never sees them/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep plan and play' }));
+    // The same orders as an untouched form: last round's substitutions are not made again.
+    expect(onLock).toHaveBeenCalledWith(last);
+  });
+
+  it('flags only the players who are actually tiring', () => {
+    stubApi();
+    const tiringIds = new Set(['BLUE-7', 'RED-9']);
+    const mixed = (id: string): PlayerEnergy => tiringIds.has(id)
+      ? { energy: 5200, percent: 52, tiringSince: 400, asOf: 540 } : { energy: 8000, percent: 80, tiringSince: null, asOf: 540 };
+    wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={sampleView()}
+      numbers={new Map()} energy={mixed} pending={false} error={null} onLock={vi.fn()} />);
+    expect(screen.getAllByText('Tiring')).toHaveLength(2);
+    expect(screen.getAllByText('52%')).toHaveLength(2);
+    expect(screen.queryByText('80%')).toBeNull();
+  });
+
   it('lists exactly what changes from the last round before the orders are sealed', () => {
     stubApi();
     const onLock = vi.fn();
     wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={sampleView()}
       numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} />);
-    expect(screen.getByText('Same as the last round.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Change orders' }));
+    expect(screen.getByTestId('order-changes').textContent).toBe('Same as the last round.');
     fireEvent.click(screen.getByRole('button', { name: '4-4-2' }));
-    expect(screen.getByText(/^Formation:/).textContent).toBe('Formation: 4-3-3 → 4-4-2');
+    expect(screen.getByTestId('order-changes').textContent).toBe('Changed: Formation 4-3-3 → 4-4-2');
     fireEvent.click(screen.getByRole('button', { name: 'Seal orders and play' }));
     expect(onLock).toHaveBeenCalledWith({ ...last, formation: '4-4-2' });
   });
@@ -92,6 +118,7 @@ describe('sealed orders between rounds', () => {
     const onLock = vi.fn();
     wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={viewWithBench()}
       numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Change orders' }));
     expect(screen.getByText(/Substitutions left: 4 of 5/)).toBeTruthy();
     const slots = await waitFor(() => screen.getByRole('list', { name: 'Lineup by slot' }).querySelectorAll('button'));
     fireEvent.click(slots[9]);
@@ -109,6 +136,7 @@ describe('sealed orders between rounds', () => {
     const onLock = vi.fn();
     wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={sampleView()}
       numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Change orders' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Targeted order' }), { target: { value: 'MARK_PLAYER' } });
     fireEvent.click(screen.getAllByRole('button', { name: '#10 RED 10, ST' })[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Seal orders and play' }));
@@ -128,6 +156,7 @@ describe('sealed orders between rounds', () => {
     const onLock = vi.fn();
     wrap(<OrdersPanel nextRound={3} lastOrders={last} squad="BALANCED" view={sampleView()}
       numbers={new Map()} energy={energy} pending={false} error={null} onLock={onLock} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Change orders' }));
     fireEvent.click(screen.getByRole('button', { name: '4-2-3-1' }));
     await waitFor(() => expect(screen.getByText(/Players re-arranged for 4-2-3-1/)).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Seal orders and play' }));

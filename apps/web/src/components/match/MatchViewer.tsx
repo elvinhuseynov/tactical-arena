@@ -340,6 +340,7 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
               onLock={lockOrders}
               you={play.you}
               opponentName={play.names ? play.names[play.you === 'RED' ? 'blue' : 'red'] ?? undefined : undefined}
+              score={score}
             />
           )}
 
