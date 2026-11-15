@@ -224,6 +224,7 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
   const seek = (second: number) => setT(Math.max(0, Math.min(end, second)));
   const visibleTurningCount = allTurning.filter((p) => p.at <= t).length;
   const visibleTurning = useMemo(() => allTurning.slice(0, visibleTurningCount), [allTurning, visibleTurningCount]);
+  const turningEventIds = useMemo(() => new Set(visibleTurning.flatMap((p) => p.eventIds)), [visibleTurning]);
   /** Overlays read the latest recorded keyframe, never interpolated positions. */
   const recorded = useMemo(() => framePositions(timeline, keyframe.index), [timeline, keyframe.index]);
   const anyOverlay = toggles.shape || toggles.lines || toggles.numbers;
@@ -478,7 +479,7 @@ export function MatchViewer({ replay, reveal: fetchReveal, play, onNewMatch, sta
               <Tabs.Trigger value="players" rounded="full" px="3" whiteSpace="nowrap" flex="1 0 auto">{trn("Players")}</Tabs.Trigger>
             </Tabs.List>
             <Tabs.Content value="moments" maxH={{ base: '360px', lg: '560px' }} overflowY="auto" overscrollBehavior="contain">
-              <MemoKeyMoments events={visibleKeyEvents} notes={visibleNotes} players={lookup} onSeek={seek} />
+              <MemoKeyMoments events={visibleKeyEvents} notes={visibleNotes} players={lookup} turningEventIds={turningEventIds} onSeek={seek} />
             </Tabs.Content>
             <Tabs.Content value="turning" maxH={{ base: '420px', lg: '560px' }} overflowY="auto" overscrollBehavior="contain">
               <MemoTurningPoints points={visibleTurning} sealed={!revealed} onSeek={seek} />
