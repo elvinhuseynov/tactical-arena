@@ -3,7 +3,7 @@
 import type { UserMessage } from '@/i18n/core';
 
 import { useT } from '@/i18n/provider';
-import { Box, Button, Field, HStack, Input, NativeSelect, SegmentGroup, SimpleGrid, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, Field, Grid, HStack, Input, NativeSelect, SegmentGroup, SimpleGrid, Stack, Text, useBreakpointValue } from '@chakra-ui/react';
 import type {
   Archetype, FormationLabel, MatchSetup, PublicPlayer, SideSetup, TargetedInput, TeamId, TeamTactics,
 } from '@tactical-arena/contracts';
@@ -51,9 +51,9 @@ export function Select<T extends string>({ label, value, options, onChange }: {
 const entries = <T extends string>(labels: Record<T, string>) =>
   (Object.entries(labels) as [T, string][]).map(([value, label]) => ({ value, label }));
 
-function Card({ children }: { children: ReactNode }) {
+function Card({ children, gap = '4' }: { children: ReactNode; gap?: string }) {
   return (
-    <Stack gap="4" p={{ base: 4, md: 5 }} bg="surface.card" rounded="card" borderWidth="1px" borderColor="hairline">
+    <Stack gap={gap} p={{ base: 4, md: 5 }} bg="surface.card" rounded="card" borderWidth="1px" borderColor="hairline">
       {children}
     </Stack>
   );
@@ -78,7 +78,7 @@ export function PlanFields({ plan, opponents, onChange, preview, atKickoff = fal
   const canTarget = (p: PublicPlayer) => (plan.targeted.kind === 'TARGET_DEFENDER' ? isDefender(p.position) : !p.goalkeeper);
   const targets = opponents.filter(canTarget);
   return (
-    <Stack gap="5">
+    <Stack gap="3">
       {plan.formation && (
         <Select
           label={trn("Formation")}
@@ -128,7 +128,12 @@ export function planComplete(plan: Plan): boolean {
   return plan.targeted.kind === 'NONE' || plan.targeted.playerId !== null;
 }
 
-function SideCard({ team, side, squad, bench, opponents, mode, onChange }: {
+/**
+ * One side before kick-off. A side you manage gets the full card (squad, manager, formation and lineup, your plan);
+ * a bot side gets the compact one: squad, formation and manager in a row, its lineup behind a disclosure.
+ * {@code preview} renders under the formation picker (the shape preview on narrow screens).
+ */
+function SideCard({ team, side, squad, bench, opponents, mode, compact = false, preview, onChange }: {
   team: TeamId;
   side: SideSetup;
   /** This side's generated players in slot order, for the formation selector; empty while loading. */
@@ -138,6 +143,8 @@ function SideCard({ team, side, squad, bench, opponents, mode, onChange }: {
   /** The opposing side as it will be fielded, for targeted orders. */
   opponents: PublicPlayer[];
   mode: MatchMode;
+  compact?: boolean;
+  preview?: ReactNode;
   onChange: (side: SideSetup) => void;
 }) {
   const trn = useT();
@@ -145,40 +152,70 @@ function SideCard({ team, side, squad, bench, opponents, mode, onChange }: {
   // In play mode you are Blue and Red is always a bot.
   const youFixed = mode === 'play' && team === 'BLUE';
   const controllers = mode === 'play' ? CONTROLLERS.filter((c) => c.value !== 'MANUAL') : CONTROLLERS;
+  const squadSelect = <Select label={trn("Squad")} value={side.squad} options={SQUADS} onChange={(value) => onChange({ ...side, squad: value })} />;
+  const managerSelect = <Select label={trn("Manager")} value={side.controller} options={controllers} onChange={(controller) => onChange({ ...side, controller })} />;
+  const managerHint = (
+    <Text textStyle="caption" color="ink.secondary">
+      {trn(CONTROLLERS.find((c) => c.value === side.controller)?.hint)}
+    </Text>
+  );
+  const formationSelector = (withPicker: boolean) => (
+    <FormationSelector
+      team={team}
+      formation={side.formation}
+      slots={squad}
+      bench={bench.filter((p) => !side.lineup?.includes(p.id)).concat(side.lineup ? squad.filter((p) => !side.lineup!.includes(p.id)) : [])}
+      players={bench}
+      lineup={side.lineup}
+      collapsibleLineup
+      onFormation={withPicker ? (formation) => onChange({ ...side, formation }) : undefined}
+      onLineup={(lineup) => onChange({ ...side, lineup })}
+    />
+  );
+  const header = (
+    <HStack gap="2.5" wrap="wrap">
+      <Box w="3" h="3" rounded="full" bg={team === 'BLUE' ? 'team.blue' : 'team.red'} />
+      <Text textStyle="title">{trn(TEAM_NAME[team])}</Text>
+      <Text textStyle="caption" color="ink.secondary">
+        {trn(team === 'BLUE' ? trn("attacks left → right") : trn("attacks right → left"))}
+      </Text>
+    </HStack>
+  );
+
+  if (compact) {
+    return (
+      <Card gap="3">
+        {header}
+        <SimpleGrid minChildWidth="8.5rem" gap="3">
+          {squadSelect}
+          <Select
+            label={trn("Formation")}
+            value={side.formation}
+            options={FORMATIONS.map((f) => ({ value: f, label: FORMATION_NAME[f] ?? f }))}
+            onChange={(formation) => onChange({ ...side, formation })}
+          />
+          {managerSelect}
+        </SimpleGrid>
+        {managerHint}
+        {formationSelector(false)}
+      </Card>
+    );
+  }
+
   return (
     <Card>
-      <HStack gap="2.5">
-        <Box w="3" h="3" rounded="full" bg={team === 'BLUE' ? 'team.blue' : 'team.red'} />
-        <Text textStyle="title">{trn(TEAM_NAME[team])}</Text>
-        <Text textStyle="caption" color="ink.secondary">
-          {trn(team === 'BLUE' ? trn("attacks left → right") : trn("attacks right → left"))}
-        </Text>
-      </HStack>
-      <Select label={trn("Squad")} value={side.squad} options={SQUADS} onChange={(value) => onChange({ ...side, squad: value })} />
-      <FormationSelector
-        team={team}
-        formation={side.formation}
-        slots={squad}
-        bench={bench.filter((p) => !side.lineup?.includes(p.id)).concat(side.lineup ? squad.filter((p) => !side.lineup!.includes(p.id)) : [])}
-        players={bench}
-        lineup={side.lineup}
-        onFormation={(formation) => onChange({ ...side, formation })}
-        onLineup={(lineup) => onChange({ ...side, lineup })}
-      />
-      <Stack gap="1.5">
+      {header}
+      <SimpleGrid columns={{ base: 1, sm: 2 }} gap="3" alignItems="end">
+        {squadSelect}
         {youFixed ? (
           <Text textStyle="caption" color="ink.secondary">
             {trn('Manager: You. You set a plan now and can change it before every round.')}
           </Text>
-        ) : (
-          <>
-            <Select label={trn("Manager")} value={side.controller} options={controllers} onChange={(controller) => onChange({ ...side, controller })} />
-            <Text textStyle="caption" color="ink.secondary">
-              {trn(CONTROLLERS.find((c) => c.value === side.controller)?.hint)}
-            </Text>
-          </>
-        )}
-      </Stack>
+        ) : managerSelect}
+      </SimpleGrid>
+      {!youFixed && managerHint}
+      {formationSelector(true)}
+      {preview}
       {manual && (
         <Stack gap="3" pt="3" borderTopWidth="1px" borderColor="hairline">
           <Text textStyle="caption" fontWeight="600">
@@ -189,7 +226,6 @@ function SideCard({ team, side, squad, bench, opponents, mode, onChange }: {
             opponents={opponents}
             atKickoff
             onChange={(plan) => onChange({ ...side, tactics: plan.tactics, targeted: plan.targeted })}
-            preview={team === 'BLUE' ? { squad: side.squad, formation: side.formation } : undefined}
           />
         </Stack>
       )}
@@ -230,7 +266,7 @@ export function setupComplete(setup: MatchSetup): boolean {
   return [setup.blue, setup.red].every((s) => s.controller !== 'MANUAL' || planComplete(s));
 }
 
-export function SetupPanel({ setup, mode, lineup, benches, pending, error, onChange, onModeChange, onKickOff }: {
+export function SetupPanel({ setup, mode, lineup, benches, pending, error, below, onChange, onModeChange, onKickOff }: {
   setup: MatchSetup;
   mode: MatchMode;
   lineup: PublicPlayer[];
@@ -238,86 +274,135 @@ export function SetupPanel({ setup, mode, lineup, benches, pending, error, onCha
   benches: Record<TeamId, PublicPlayer[]>;
   pending: boolean;
   error: UserMessage | null;
+  /** Shown after both sides and above the action bar, so Kick off stays in view while it is read. */
+  below?: ReactNode;
   onChange: (setup: MatchSetup) => void;
   onModeChange: (mode: MatchMode) => void;
   onKickOff: () => void;
 }) {
   const trn = useT();
   const ready = setupComplete(setup);
+  /** Wide screens show the shape preview pinned in the side column; narrow ones under the formation picker. */
+  const wide = useBreakpointValue({ base: false, lg: true }) ?? false;
+  const teams = ['BLUE', 'RED'] as const;
+  const keyOf = (team: TeamId) => (team === 'BLUE' ? 'blue' : 'red');
+  const humans = teams.filter((team) => setup[keyOf(team)].controller === 'MANUAL');
+  const card = (team: TeamId, compact: boolean, preview?: ReactNode) => {
+    const key = keyOf(team);
+    const other = team === 'BLUE' ? 'RED' : 'BLUE';
+    return (
+      <SideCard
+        key={team}
+        team={team}
+        side={setup[key]}
+        squad={pool(lineup, team, trn)}
+        bench={benches[team]}
+        opponents={applyLineup(pool(lineup, other, trn), setup[keyOf(other)].lineup, benches[other], trn)}
+        mode={mode}
+        compact={compact}
+        preview={preview}
+        onChange={(side) => onChange({ ...setup, [key]: side })}
+      />
+    );
+  };
+  // The engine preview is for Blue's orders (you attack left to right).
+  const blue = setup.blue;
+  const preview = blue.controller === 'MANUAL'
+    ? <ShapePreviewPitch squad={blue.squad} formation={blue.formation} tactics={blue.tactics} /> : null;
+
+  let sides: ReactNode;
+  if (humans.length === 1) {
+    const human = humans[0];
+    const bot = human === 'BLUE' ? 'RED' : 'BLUE';
+    sides = (
+      <Grid templateColumns={{ base: '1fr', lg: 'minmax(0, 1.9fr) minmax(0, 1fr)' }} gap="4">
+        <Box alignSelf="start" minW="0">{card(human, false, wide ? undefined : preview)}</Box>
+        <Stack gap="4" minW="0">
+          {card(bot, true)}
+          {wide && preview && (
+            <Box position="sticky" top="20" p={{ base: 4, md: 5 }} bg="surface.card" rounded="card" borderWidth="1px" borderColor="hairline">
+              {preview}
+            </Box>
+          )}
+        </Stack>
+      </Grid>
+    );
+  } else {
+    sides = (
+      <SimpleGrid columns={{ base: 1, md: 2 }} gap="4" alignItems="start">
+        {teams.map((team) => card(team, humans.length === 0, team === 'BLUE' ? preview : undefined))}
+      </SimpleGrid>
+    );
+  }
+
   return (
     <Stack gap="5">
-      <Stack gap="2">
-        <ModeSwitch mode={mode} onModeChange={onModeChange} />
-      </Stack>
-      <SimpleGrid columns={{ base: 1, md: 2 }} gap="4">
-        {(['BLUE', 'RED'] as const).map((team) => {
-          const key = team === 'BLUE' ? 'blue' : 'red';
-          return (
-            <SideCard
-              key={team}
-              team={team}
-              side={setup[key]}
-              squad={pool(lineup, team, trn)}
-              bench={benches[team]}
-              opponents={applyLineup(pool(lineup, team === 'BLUE' ? 'RED' : 'BLUE', trn), (team === 'BLUE' ? setup.red : setup.blue).lineup,
-                benches[team === 'BLUE' ? 'RED' : 'BLUE'], trn)}
-              mode={mode}
-              onChange={(side) => onChange({ ...setup, [key]: side })}
-            />
-          );
-        })}
-      </SimpleGrid>
-      <Stack
-        direction={{ base: 'column', sm: 'row' }}
-        gap="4"
-        align={{ base: 'stretch', sm: 'end' }}
-        justify="space-between"
+      <ModeSwitch mode={mode} onModeChange={onModeChange} />
+      {sides}
+      {below}
+      {/* Always in view during setup, so a new player can start on the default orders without scrolling. */}
+      <Box
+        position="sticky"
+        bottom="0"
+        zIndex="sticky"
+        className="material"
+        bg="surface.bar"
+        borderTopWidth="1px"
+        borderColor="hairline"
+        mx={{ base: -4, md: -6 }}
+        px={{ base: 4, md: 6 }}
+        py="3"
       >
-        {/* On a narrow phone the seed field gives way, so a long translated Shuffle label never pushes the page sideways. */}
-        <HStack gap="2" align="end" minW="0">
-          <Field.Root w="auto" flex={{ base: '1', sm: 'initial' }} minW="0">
-            <Field.Label textStyle="caption" color="ink.secondary">{trn("Match seed")}</Field.Label>
-            <Input
-              size="sm"
-              w={{ base: 'full', sm: '36' }}
-              rounded="lg"
-              inputMode="numeric"
-              value={String(setup.seed)}
-              onChange={(e) => {
-                const seed = Number(e.currentTarget.value.replace(/\D/g, '').slice(0, 9));
-                onChange({ ...setup, seed });
-              }}
-            />
-          </Field.Root>
+        <Stack direction={{ base: 'column', sm: 'row' }} gap="3" align={{ base: 'stretch', sm: 'center' }} justify="space-between">
+          <Stack gap="1" minW="0" flex="1">
+            {/* On a narrow phone the seed field gives way, so a long translated Shuffle label never pushes the page sideways. */}
+            <HStack gap="2" align="end" minW="0">
+              <Field.Root w="auto" flex={{ base: '1', sm: 'initial' }} minW="0">
+                <Field.Label textStyle="caption" color="ink.secondary">{trn("Match seed")}</Field.Label>
+                <Input
+                  size="sm"
+                  w={{ base: 'full', sm: '36' }}
+                  rounded="lg"
+                  inputMode="numeric"
+                  value={String(setup.seed)}
+                  onChange={(e) => {
+                    const seed = Number(e.currentTarget.value.replace(/\D/g, '').slice(0, 9));
+                    onChange({ ...setup, seed });
+                  }}
+                />
+              </Field.Root>
+              <Button
+                size="sm"
+                variant="outline"
+                rounded="lg"
+                className="pressable"
+                onClick={() => onChange({ ...setup, seed: Math.floor(Math.random() * 1_000_000_000) })}
+              >{trn("Shuffle")}</Button>
+            </HStack>
+            {!ready && (
+              <Text textStyle="caption" color="ink.secondary">{trn("Choose the player for your targeted order first.")}</Text>
+            )}
+            {error && (
+              <Text textStyle="caption" color="red.500" role="alert">
+                {trn(error)}
+              </Text>
+            )}
+          </Stack>
           <Button
-            size="sm"
-            variant="outline"
-            rounded="lg"
+            size="lg"
+            rounded="full"
+            px="8"
+            bg="accent"
+            color="white"
             className="pressable"
-            onClick={() => onChange({ ...setup, seed: Math.floor(Math.random() * 1_000_000_000) })}
-          >{trn("Shuffle")}</Button>
-        </HStack>
-        <Button
-          size="lg"
-          rounded="full"
-          px="8"
-          bg="accent"
-          color="white"
-          className="pressable"
-          disabled={!ready}
-          loading={pending}
-          loadingText={mode === 'watch' ? trn("Simulating 90 minutes…") : trn("Playing the first nine minutes…")}
-          onClick={onKickOff}
-        >{trn("Kick off")}</Button>
-      </Stack>
-      {!ready && (
-        <Text textStyle="caption" color="ink.secondary" textAlign={{ sm: 'right' }}>{trn("Choose the player for your targeted order first.")}</Text>
-      )}
-      {error && (
-        <Text textStyle="caption" color="red.500" role="alert">
-          {trn(error)}
-        </Text>
-      )}
+            flexShrink="0"
+            disabled={!ready}
+            loading={pending}
+            loadingText={mode === 'watch' ? trn("Simulating 90 minutes…") : trn("Playing the first nine minutes…")}
+            onClick={onKickOff}
+          >{trn("Kick off")}</Button>
+        </Stack>
+      </Box>
     </Stack>
   );
 }

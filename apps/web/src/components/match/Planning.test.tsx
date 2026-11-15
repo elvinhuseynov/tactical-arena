@@ -28,19 +28,28 @@ const previewWith = (x: number): ShapePreview => ({
   players: [{ playerId: 'BLUE-BALANCED-9', x, y: 5000 }, { playerId: 'RED-BALANCED-9', x: 3000, y: 5000 }],
 });
 
-describe('order choice cards', () => {
-  it('offer each option as a radio and describe the chosen one to screen readers', () => {
+describe('order rows', () => {
+  it('offer each option as a radio, name the group, and describe the chosen one to screen readers', async () => {
     const guide = ORDER_GUIDE[0] as OrderGuide;
     const { rerender } = wrap(<OrderChoice guide={guide} value="MIXED" onChange={() => undefined} />);
     const radios = () => screen.getAllByRole('radio') as HTMLInputElement[];
     expect(radios().map((r) => r.value)).toEqual(['SHORT', 'MIXED', 'DIRECT']);
     expect(radios().map((r) => r.checked)).toEqual([false, true, false]);
-    const details = () => document.getElementById(screen.getByRole('radiogroup').getAttribute('aria-describedby')!)!;
-    expect(details().textContent).toContain('Mixed: in the engine');
-    expect(details().textContent).toContain('Players prefer passes of about 16 m.');
+    expect(screen.getByRole('radiogroup', { name: 'Build-up' })).toBeTruthy();
+    const described = () => screen.getByRole('radiogroup').getAttribute('aria-describedby')!.split(' ')
+      .map((id) => document.getElementById(id)!.textContent).join(' ');
+    // Only the chosen option is described in one line; engine and trade-offs sit behind a closed disclosure.
+    expect(described()).toContain('A balance of short combinations and passes into space.');
+    expect(screen.queryByText('Get the ball forward early, often over the press.')).toBeNull();
+    expect(described()).toContain('Mixed: in the engine');
+    expect(described()).toContain('Players prefer passes of about 16 m.');
+    const details = screen.getByRole('button', { name: 'Details' });
+    expect(details.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(details);
+    await waitFor(() => expect(details.getAttribute('aria-expanded')).toBe('true'));
     rerender(<ChakraProvider value={system}><OrderChoice guide={guide} value="DIRECT" onChange={() => undefined} /></ChakraProvider>);
     expect(radios().map((r) => r.checked)).toEqual([false, false, true]);
-    expect(details().textContent).toContain('Runners stay on the opponent’s last line');
+    expect(described()).toContain('Runners stay on the opponent’s last line');
   });
 });
 

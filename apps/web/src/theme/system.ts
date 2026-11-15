@@ -36,6 +36,8 @@ const config = defineConfig({
           canvas: { value: { base: '#f5f5f7', _dark: '#000000' } },
           card: { value: { base: '#ffffff', _dark: '#1c1c1e' } },
           material: { value: { base: 'rgba(245,245,247,0.72)', _dark: 'rgba(22,22,23,0.72)' } },
+          /** Chrome over busy content (the sticky action bar): text underneath must not compete with its controls. */
+          bar: { value: { base: 'rgba(245,245,247,0.94)', _dark: 'rgba(22,22,23,0.94)' } },
         },
         ink: {
           primary: { value: { base: '#1d1d1f', _dark: '#f5f5f7' } },

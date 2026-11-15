@@ -161,22 +161,14 @@ export function MatchLab() {
   }
 
   return (
-    <Stack gap="6">
-      <SetupPanel
-        setup={mode === 'play' ? forPlay(setup) : setup}
-        mode={mode}
-        lineup={lineup?.players ?? []}
-        benches={{ BLUE: lineup ? benchOf(lineup, 'BLUE') : [], RED: lineup ? benchOf(lineup, 'RED') : [] }}
-        pending={pending}
-        error={error}
-        onChange={(next) => {
-          setError(null);
-          setSetup((prev) => withValidTargets(prev, next));
-        }}
-        onModeChange={setMode}
-        onKickOff={kickOff}
-      />
-      {lineup && (
+    <SetupPanel
+      setup={mode === 'play' ? forPlay(setup) : setup}
+      mode={mode}
+      lineup={lineup?.players ?? []}
+      benches={{ BLUE: lineup ? benchOf(lineup, 'BLUE') : [], RED: lineup ? benchOf(lineup, 'RED') : [] }}
+      pending={pending}
+      error={error}
+      below={lineup && (
         <Stack gap="2">
           <Text textStyle="caption" color="ink.secondary">{trn("Line-ups at their formation positions")}</Text>
           <Box rounded="card" overflow="hidden">
@@ -184,6 +176,12 @@ export function MatchLab() {
           </Box>
         </Stack>
       )}
-    </Stack>
+      onChange={(next) => {
+        setError(null);
+        setSetup((prev) => withValidTargets(prev, next));
+      }}
+      onModeChange={setMode}
+      onKickOff={kickOff}
+    />
   );
 }
