@@ -33,7 +33,8 @@ export function Disclosure({ label, status, lead, defaultOpen = false, children 
       gap="1.5"
       px="1.5"
       py="0.5"
-      mx="-1.5"
+      // Alone, the label lines up with the text above; after a lead line the gap keeps the focus ring clear of it.
+      mx={lead ? '0' : '-1.5'}
       rounded="md"
       cursor="pointer"
       textStyle="caption"
