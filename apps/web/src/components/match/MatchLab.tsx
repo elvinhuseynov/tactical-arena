@@ -12,6 +12,7 @@ import { useDeveloperMode, useInviteCode } from '@/lib/browserState';
 import { MatchViewer } from '@/components/match/MatchViewer';
 import { SetupPanel, type MatchMode } from '@/components/match/SetupPanel';
 import { Pitch } from '@/components/pitch/Pitch';
+import { PitchLoading } from '@/components/pitch/PitchLoading';
 import { browserLocale, parsePublicMatchView, playReveal, playRound, revealMatch, simulateMatch } from '@/lib/api';
 import { benchOf } from '@/lib/roster';
 
@@ -172,12 +173,14 @@ export function MatchLab() {
       benches={{ BLUE: lineup ? benchOf(lineup, 'BLUE') : [], RED: lineup ? benchOf(lineup, 'RED') : [] }}
       pending={pending}
       error={error}
-      below={lineup && (
+      below={(lineup || !error) && (
         <Stack gap="2">
           <Text textStyle="caption" color="ink.secondary">{trn("Line-ups at their formation positions")}</Text>
-          <Box rounded="card" overflow="hidden">
-            <Pitch view={lineup} />
-          </Box>
+          {lineup ? (
+            <Box rounded="card" overflow="hidden">
+              <Pitch view={lineup} />
+            </Box>
+          ) : <PitchLoading label={trn("Loading line-up…")} />}
         </Stack>
       )}
       onChange={(next) => {

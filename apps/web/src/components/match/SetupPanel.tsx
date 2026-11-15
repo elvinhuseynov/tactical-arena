@@ -18,6 +18,7 @@ import { applyLineup, pool } from '@/lib/lineup';
 import { ORDER_GUIDE, type OrderGuide } from '@/lib/orderGuide';
 import { playerOptionLabel } from '@/lib/ratings';
 import { fluidSegments } from '@/components/ui/fluidSegments';
+import { useSlow } from '@/lib/useSlow';
 
 /** Watch a whole simulated match, or play it round by round against a bot (you are Blue). */
 export type MatchMode = 'watch' | 'play' | 'friend';
@@ -282,6 +283,7 @@ export function SetupPanel({ setup, mode, lineup, benches, pending, error, below
 }) {
   const trn = useT();
   const [developer] = useDeveloperMode();
+  const slow = useSlow(pending);
   const ready = setupComplete(setup);
   /** Wide screens show the shape preview pinned in the side column; narrow ones under the formation picker. */
   const wide = useBreakpointValue({ base: false, lg: true }) ?? false;
@@ -389,6 +391,9 @@ export function SetupPanel({ setup, mode, lineup, benches, pending, error, below
                 {trn(error)}
               </Text>
             )}
+            <Text textStyle="caption" color="ink.secondary" role="status" aria-live="polite" hidden={!slow}>
+              {slow ? trn("The server sleeps when idle, so this first match can take up to a minute.") : ''}
+            </Text>
           </Stack>
           <Button
             size="lg"
@@ -400,7 +405,7 @@ export function SetupPanel({ setup, mode, lineup, benches, pending, error, below
             flexShrink="0"
             disabled={!ready}
             loading={pending}
-            loadingText={mode === 'watch' ? trn("Simulating 90 minutes…") : trn("Playing the first nine minutes…")}
+            loadingText={slow ? trn("Waking the server up…") : mode === 'watch' ? trn("Simulating 90 minutes…") : trn("Playing the first nine minutes…")}
             onClick={onKickOff}
           >{trn("Kick off")}</Button>
         </Stack>

@@ -16,6 +16,7 @@ import { FORMATION_NAME, substitutionBlock, SUBSTITUTIONS } from '@/lib/formatio
 import { pool, remapToFormation, roleChanges } from '@/lib/lineup';
 import { benchOf } from '@/lib/roster';
 import { loadFormationSlots, useFormationSlots } from '@/lib/useFormationSlots';
+import { useSlow } from '@/lib/useSlow';
 
 /** Disabled while the round is being played, so sealed orders cannot be edited. */
 const Fieldset = chakra('fieldset');
@@ -124,6 +125,7 @@ export function OrdersPanel({ nextRound, lastOrders, squad, view, numbers, energ
 }) {
   const trn = useT();
   const [plan, setPlan] = useState<Plan>({ formation: lastOrders.formation, tactics: lastOrders.tactics, targeted: lastOrders.targeted });
+  const slow = useSlow(pending);
   /** Between rounds the panel opens on a summary; before kick-off there is no last round to keep, so the form opens. */
   const [editing, setEditing] = useState(nextRound === 0);
   /** Exactly what the untouched form would seal: the last round's formation, orders and target, no substitutions or moves. */
@@ -194,11 +196,19 @@ export function OrdersPanel({ nextRound, lastOrders, squad, view, numbers, energ
     : trn(pending
       ? 'Sealed. The bot is deciding at the same moment and never sees these orders; both are revealed at full time.'
       : trn("Once sealed they cannot be changed for this round. The bot decides at the same moment and never sees them."));
-  const errorLine = error ? (
-    <Text textStyle="caption" color="red.500" role="alert">
-      {trn(error)}
-    </Text>
-  ) : null;
+  const errorLine = (
+    <>
+      {error && (
+        <Text textStyle="caption" color="red.500" role="alert">
+          {trn(error)}
+        </Text>
+      )}
+      <Text textStyle="caption" color="ink.secondary" role="status" aria-live="polite" hidden={!slow}>
+        {slow ? trn("The server sleeps when idle, so this can take up to a minute.") : ''}
+      </Text>
+    </>
+  );
+  const sealingText = slow ? trn("Waking the server up…") : trn("Sealed · playing the round…");
   return (
     <Stack gap="4" p={{ base: 4, md: 5 }} bg="surface.card" rounded="card" borderWidth="2px" borderColor="accent">
       <Stack gap="1">
@@ -232,7 +242,7 @@ export function OrdersPanel({ nextRound, lastOrders, squad, view, numbers, energ
               className="pressable"
               disabled={!planComplete(plan)}
               loading={pending}
-              loadingText={trn("Sealed · playing the round…")}
+              loadingText={sealingText}
               onClick={() => onLock(kept)}
             >{trn("Keep plan and play")}</Button>
             <Button rounded="full" px="6" variant="outline" className="pressable" disabled={pending} onClick={() => setEditing(true)}>
@@ -309,7 +319,7 @@ export function OrdersPanel({ nextRound, lastOrders, squad, view, numbers, energ
                 flexShrink="0"
                 disabled={!planComplete(plan)}
                 loading={pending}
-                loadingText={trn("Sealed · playing the round…")}
+                loadingText={sealingText}
                 onClick={() => onLock(next)}
               >{trn("Seal orders and play")}</Button>
             </Stack>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useT } from '@/i18n/provider';
-import { Box, Button, HStack, Stack, Text, Wrap, chakra } from '@chakra-ui/react';
+import { Box, Button, HStack, Spinner, Stack, Text, Wrap, chakra } from '@chakra-ui/react';
 import type { FormationLabel, PublicPlayer, TeamId } from '@tactical-arena/contracts';
 import { useState, type ReactNode } from 'react';
 import { PitchSurface, PlayerToken, shirtNumber, shortName, toSvgUpright } from '@/components/pitch/Pitch';
@@ -11,6 +11,7 @@ import { allRatings } from '@/lib/ratings';
 import { toSvg } from '@/lib/pitchGeometry';
 import { separate } from '@/lib/tokenLayout';
 import { Disclosure } from '@/components/ui/Disclosure';
+import { PitchLoading } from '@/components/pitch/PitchLoading';
 
 const SlotButton = chakra('button');
 
@@ -343,6 +344,18 @@ export function FormationSelector({ team, formation, slots, lineup, bench = [], 
           <Stack gap="3">{lineupSection}</Stack>
         </Disclosure>
       ) : lineupSection)}
+      {/* The slots arrive from the API; until then say so rather than show an empty pitch. */}
+      {slots.length === 0 && (collapsibleLineup ? (
+        <HStack gap="2" role="status">
+          <Spinner size="xs" color="ink.secondary" />
+          <Text textStyle="caption" color="ink.secondary">{trn("Loading line-up…")}</Text>
+        </HStack>
+      ) : (
+        <>
+          <Box display={{ base: 'none', lg: 'block' }}><PitchLoading label={trn("Loading line-up…")} /></Box>
+          <Box display={{ base: 'block', lg: 'none' }} w="full" maxW="md" mx="auto"><PitchLoading label={trn("Loading line-up…")} upright /></Box>
+        </>
+      ))}
     </Stack>
   );
 }

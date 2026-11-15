@@ -186,6 +186,8 @@ describe('shape preview', () => {
     }));
     vi.stubGlobal('fetch', fetch);
     const { rerender, container } = wrap(<ShapePreviewPitch squad="BALANCED" formation="4-3-3" tactics={TACTICS} />);
+    // Until the engine answers, the pitch says it is loading rather than showing an empty pitch.
+    expect(screen.getByText('Loading the preview…')).toBeTruthy();
     rerender(<ChakraProvider value={system}><ShapePreviewPitch squad="BALANCED" formation="4-3-3" tactics={{ ...TACTICS, defensivePosture: 'HIGH' }} /></ChakraProvider>);
     const body = JSON.parse(String((fetch.mock.calls.at(-1)![1] as RequestInit).body));
     expect(Object.keys(body).sort()).toEqual(['formation', 'scenario', 'squad', 'tactics']);
@@ -199,5 +201,6 @@ describe('shape preview', () => {
     const xs = [...container.querySelectorAll('title')].filter((t) => t.textContent === 'Your #9')
       .map((t) => t.parentElement!.getAttribute('transform'));
     expect(xs).toEqual(['translate(630 340)']);
+    expect(screen.queryByText('Loading the preview…')).toBeNull();
   });
 });

@@ -21,6 +21,7 @@ import { pool } from '@/lib/lineup';
 import { benchOf } from '@/lib/roster';
 import { SQUADS, TEAM_NAME } from '@/lib/matchText';
 import { fluidSegments } from '@/components/ui/fluidSegments';
+import { useSlow } from '@/lib/useSlow';
 
 const SEAT_KEY = 'ta-room-seat';
 const NAME_KEY = 'ta-manager-name';
@@ -82,6 +83,7 @@ function Lobby({ mode, onModeChange, initialCode, initialName, onSeat }: {
   const [lineup, setLineup] = useState<string[] | undefined>(undefined);
   const [fixture, setFixture] = useState<PublicMatchView | null>(null);
   const [pending, setPending] = useState(false);
+  const slow = useSlow(pending);
   const [error, setError] = useState<UserMessage | null>(null);
   const team: TeamId = role === 'create' ? 'BLUE' : 'RED';
   const slots = fixture ? pool(fixture.players, team) : [];
@@ -151,7 +153,7 @@ function Lobby({ mode, onModeChange, initialCode, initialName, onSeat }: {
             setLineup(undefined);
           }} />
         </SimpleGrid>
-        <FormationSelector team={team} formation={formation} slots={slots} lineup={lineup}
+        <FormationSelector team={team} formation={formation} slots={slots} lineup={lineup} collapsibleLineup
           bench={fixture ? benchOf(fixture, team).filter((p) => !lineup?.includes(p.id)).concat(lineup ? slots.filter((p) => !lineup.includes(p.id)) : []) : []}
           players={fixture ? benchOf(fixture, team) : []}
           onFormation={(f) => {
@@ -161,10 +163,14 @@ function Lobby({ mode, onModeChange, initialCode, initialName, onSeat }: {
           onLineup={setLineup} />
         <HStack justify="space-between" gap="3" wrap="wrap">
           {error ? <Text textStyle="caption" color="red.500" role="alert">{trn(error)}</Text> : <span />}
-          <Button rounded="full" px="6" bg="accent" color="white" className="pressable" disabled={!ready} loading={pending} onClick={go}>
+          <Button rounded="full" px="6" bg="accent" color="white" className="pressable" disabled={!ready} loading={pending}
+            loadingText={slow ? trn("Waking the server up…") : undefined} onClick={go}>
             {role === 'create' ? trn('Open the room') : trn('Join the room')}
           </Button>
         </HStack>
+        <Text textStyle="caption" color="ink.secondary" role="status" aria-live="polite" hidden={!slow}>
+          {slow ? trn("The server sleeps when idle, so this can take up to a minute.") : ''}
+        </Text>
       </Stack>
     </Stack>
   );
